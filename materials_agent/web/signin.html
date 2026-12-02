@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>项目登录 · Materials Agent</title>
+  <link rel="stylesheet" href="/assets/lab.css">
+</head>
+<body>
+  <main><section class="card">
+    <h1>登录材料计算项目</h1>
+    <form>
+      <label for="token">项目成员令牌</label>
+      <input id="token" type="password" required minlength="32" maxlength="128" autocomplete="current-password">
+      <button class="primary" type="submit">登录</button>
+      <p id="error" class="error" role="alert"></p>
+    </form>
+  </section></main>
+  <script>
+    const form = document.querySelector("form");
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const button = form.querySelector("button");
+      const error = document.getElementById("error");
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        const response = await fetch("/api/session", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({token: document.getElementById("token").value})});
+        if (!response.ok) throw new Error("令牌无效或登录失败");
+        const target = new URL(new URLSearchParams(location.search).get("next") || "/", location.origin);
+        location.replace(target.origin === location.origin && ["/", "/agent"].includes(target.pathname) ? target : "/");
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally { button.disabled = false; }
+    };
+  </script>
+</body>
+</html>

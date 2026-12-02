@@ -1,0 +1,26 @@
+{
+  "emt-cu-distorted": {
+    "source": "https://ase.gitlab.io/ase/ase/calculators/emt.html",
+    "basis": "Direct ASE 3.26.0 EMT with its default global cutoff on the four-atom FCC input in scientific_evaluation.py",
+    "energy_ev_per_atom": 0.01342056701074057,
+    "force_atom0_x_ev_per_angstrom": -0.9477704838641543
+  },
+  "emt-al-distorted": {
+    "source": "https://ase.gitlab.io/ase/ase/calculators/emt.html",
+    "basis": "Direct ASE 3.26.0 EMT with its default global cutoff on the four-atom FCC input in scientific_evaluation.py",
+    "energy_ev_per_atom": 0.0021898638994384267,
+    "force_atom0_x_ev_per_angstrom": -0.1337548754154151
+  },
+  "emt-cu-expanded": {
+    "source": "https://ase.gitlab.io/ase/ase/calculators/emt.html",
+    "basis": "Direct ASE 3.26.0 EMT with its default global cutoff on the four-atom FCC input in scientific_evaluation.py",
+    "energy_ev_per_atom": 0.0725584581964751,
+    "force_atom0_x_ev_per_angstrom": -0.1241954891867334
+  },
+  "morse-cu-dimer": {
+    "source": "https://doi.org/10.1103/PhysRev.114.687",
+    "basis": "Morse pair minimum at r0=2.866 Å with the repository's copper depth of 0.3429 eV. One pair shared by two atoms, before the switching region.",
+    "energy_ev_per_atom": -0.17145,
+    "force_atom0_x_ev_per_angstrom": 0.0
+  }
+}

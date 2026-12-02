@@ -1,0 +1,520 @@
+{
+  "format": 1,
+  "versions": {
+    "ase": "3.26.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  },
+  "tolerances": {
+    "emt": {
+      "energy_ev_per_atom": 1e-08,
+      "forces_ev_per_angstrom": 1e-07,
+      "force_difference": 1e-06
+    },
+    "morse": {
+      "energy_ev_per_atom": 2e-08,
+      "forces_ev_per_angstrom": 2e-07,
+      "force_difference": 2e-06
+    }
+  },
+  "conversions": [
+    {
+      "check": "cell_energy_to_energy_per_atom",
+      "measured": 1.0,
+      "expected": 1.0,
+      "absolute_error": 0.0,
+      "tolerance": 1e-12,
+      "passed": true
+    },
+    {
+      "check": "cell_energy_to_mev_per_atom",
+      "measured": 1000.0,
+      "expected": 1000.0,
+      "absolute_error": 0.0,
+      "tolerance": 1e-09,
+      "passed": true
+    },
+    {
+      "check": "cell_energy_to_kj_per_mol",
+      "measured": 96.48533288249877,
+      "expected": 96.48533212331002,
+      "absolute_error": 7.591887509761364e-07,
+      "tolerance": 2e-06,
+      "passed": true
+    }
+  ],
+  "conversion_reference": "https://www.bipm.org/en/measurement-units/",
+  "passed": true,
+  "cases": [
+    {
+      "case": "emt-cu-distorted",
+      "method": "emt",
+      "formula": "Cu4",
+      "structure_xyz": "4\nLattice=\"3.61 0.0 0.0 0.0 3.61 0.0 0.0 0.0 3.61\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nCu       0.12000000       0.04000000       0.06000000\nCu       0.00000000       1.80500000       1.80500000\nCu       1.80500000       0.00000000       1.80500000\nCu       1.80500000       1.80500000       0.00000000\n",
+      "structure_sha256": "e9140e6883f1e10a50525080a0886acce6edd8616ed3fbe32c9038bb6fec2eaa",
+      "potential": {
+        "id": "emt",
+        "method": "ASE EMT"
+      },
+      "reference": {
+        "source": "https://ase.gitlab.io/ase/ase/calculators/emt.html",
+        "basis": "Direct ASE 3.26.0 EMT with its default global cutoff on the four-atom FCC input in scientific_evaluation.py",
+        "energy_ev_per_atom": 0.01342056701074057,
+        "force_atom0_x_ev_per_angstrom": -0.9477704838641543
+      },
+      "energy_ev_per_atom": 0.01342056701074057,
+      "forces_ev_per_angstrom": [
+        [
+          -0.9477704838641543,
+          -0.32260172392736797,
+          -0.48256023628995814
+        ],
+        [
+          -0.03423629450881083,
+          0.1606168640241301,
+          0.23768322276052833
+        ],
+        [
+          0.4954038762254731,
+          -0.014339117770152288,
+          0.2656464398580196
+        ],
+        [
+          0.48660290214749047,
+          0.17632397767338315,
+          -0.020769426328596463
+        ]
+      ],
+      "checks": [
+        {
+          "check": "translation_permutation_energy",
+          "measured": 0.013420567010744566,
+          "expected": 0.01342056701074057,
+          "absolute_error": 3.9968028886505635e-15,
+          "tolerance": 1e-08,
+          "passed": true
+        },
+        {
+          "check": "translation_permutation_force_max",
+          "measured": 1.4155343563970746e-14,
+          "expected": 0.0,
+          "absolute_error": 1.4155343563970746e-14,
+          "tolerance": 1e-07,
+          "passed": true
+        },
+        {
+          "check": "central_difference_force_atom0_x",
+          "measured": -0.9477704838641543,
+          "expected": -0.9477704941840415,
+          "absolute_error": 1.0319887167042907e-08,
+          "tolerance": 1e-06,
+          "passed": true
+        },
+        {
+          "check": "reference_energy_per_atom",
+          "measured": 0.01342056701074057,
+          "expected": 0.01342056701074057,
+          "absolute_error": 0.0,
+          "tolerance": 1e-08,
+          "passed": true
+        },
+        {
+          "check": "reference_force_atom0_x",
+          "measured": -0.9477704838641543,
+          "expected": -0.9477704838641543,
+          "absolute_error": 0.0,
+          "tolerance": 1e-07,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "case": "emt-al-distorted",
+      "method": "emt",
+      "formula": "Al4",
+      "structure_xyz": "4\nLattice=\"4.05 0.0 0.0 0.0 4.05 0.0 0.0 0.0 4.05\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nAl       0.04000000       0.08000000       0.03000000\nAl       0.00000000       2.02500000       2.02500000\nAl       2.02500000       0.00000000       2.02500000\nAl       2.02500000       2.02500000       0.00000000\n",
+      "structure_sha256": "2b2321b87df87cc0288cf1529c011e2a090bdd5d35f49b170c0708135563017a",
+      "potential": {
+        "id": "emt",
+        "method": "ASE EMT"
+      },
+      "reference": {
+        "source": "https://ase.gitlab.io/ase/ase/calculators/emt.html",
+        "basis": "Direct ASE 3.26.0 EMT with its default global cutoff on the four-atom FCC input in scientific_evaluation.py",
+        "energy_ev_per_atom": 0.0021898638994384267,
+        "force_atom0_x_ev_per_angstrom": -0.1337548754154151
+      },
+      "energy_ev_per_atom": 0.0021898638994384267,
+      "forces_ev_per_angstrom": [
+        [
+          -0.1337548754154151,
+          -0.2661349848601031,
+          -0.10038831499406164
+        ],
+        [
+          -0.009162067590736123,
+          0.1416525190562481,
+          0.054303354340154986
+        ],
+        [
+          0.07045683499672706,
+          -0.01768101990997284,
+          0.052992528717929144
+        ],
+        [
+          0.07246010800942243,
+          0.14216348571383108,
+          -0.0069075680640232895
+        ]
+      ],
+      "checks": [
+        {
+          "check": "translation_permutation_energy",
+          "measured": 0.0021898638994382047,
+          "expected": 0.0021898638994384267,
+          "absolute_error": 2.220446049250313e-16,
+          "tolerance": 1e-08,
+          "passed": true
+        },
+        {
+          "check": "translation_permutation_force_max",
+          "measured": 8.951173136040325e-15,
+          "expected": 0.0,
+          "absolute_error": 8.951173136040325e-15,
+          "tolerance": 1e-07,
+          "passed": true
+        },
+        {
+          "check": "central_difference_force_atom0_x",
+          "measured": -0.1337548754154151,
+          "expected": -0.13375487600608693,
+          "absolute_error": 5.906718447690196e-10,
+          "tolerance": 1e-06,
+          "passed": true
+        },
+        {
+          "check": "reference_energy_per_atom",
+          "measured": 0.0021898638994384267,
+          "expected": 0.0021898638994384267,
+          "absolute_error": 0.0,
+          "tolerance": 1e-08,
+          "passed": true
+        },
+        {
+          "check": "reference_force_atom0_x",
+          "measured": -0.1337548754154151,
+          "expected": -0.1337548754154151,
+          "absolute_error": 0.0,
+          "tolerance": 1e-07,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "case": "emt-cu-expanded",
+      "method": "emt",
+      "formula": "Cu4",
+      "structure_xyz": "4\nLattice=\"3.75 0.0 0.0 0.0 3.75 0.0 0.0 0.0 3.75\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nCu       0.03000000      -0.08000000       0.02000000\nCu       0.00000000       1.87500000       1.87500000\nCu       1.87500000       0.00000000       1.87500000\nCu       1.87500000       1.87500000       0.00000000\n",
+      "structure_sha256": "c630dd53f67d3566085d0fc48ddd46e9ab7646b3409887d881b1041982396485",
+      "potential": {
+        "id": "emt",
+        "method": "ASE EMT"
+      },
+      "reference": {
+        "source": "https://ase.gitlab.io/ase/ase/calculators/emt.html",
+        "basis": "Direct ASE 3.26.0 EMT with its default global cutoff on the four-atom FCC input in scientific_evaluation.py",
+        "energy_ev_per_atom": 0.0725584581964751,
+        "force_atom0_x_ev_per_angstrom": -0.1241954891867334
+      },
+      "energy_ev_per_atom": 0.0725584581964751,
+      "forces_ev_per_angstrom": [
+        [
+          -0.1241954891867334,
+          0.3278431553734693,
+          -0.08286637907640027
+        ],
+        [
+          0.0021809300076952587,
+          -0.1598720605129058,
+          0.04196557744947027
+        ],
+        [
+          0.058972485635385374,
+          -0.007190794384322352,
+          0.03947959132234313
+        ],
+        [
+          0.0630420735436551,
+          -0.16078030047624026,
+          0.0014212103045856406
+        ]
+      ],
+      "checks": [
+        {
+          "check": "translation_permutation_energy",
+          "measured": 0.07255845819647333,
+          "expected": 0.0725584581964751,
+          "absolute_error": 1.7763568394002505e-15,
+          "tolerance": 1e-08,
+          "passed": true
+        },
+        {
+          "check": "translation_permutation_force_max",
+          "measured": 7.993605777301127e-15,
+          "expected": 0.0,
+          "absolute_error": 7.993605777301127e-15,
+          "tolerance": 1e-07,
+          "passed": true
+        },
+        {
+          "check": "central_difference_force_atom0_x",
+          "measured": -0.1241954891867334,
+          "expected": -0.1241954915842669,
+          "absolute_error": 2.3975335050607782e-09,
+          "tolerance": 1e-06,
+          "passed": true
+        },
+        {
+          "check": "reference_energy_per_atom",
+          "measured": 0.0725584581964751,
+          "expected": 0.0725584581964751,
+          "absolute_error": 0.0,
+          "tolerance": 1e-08,
+          "passed": true
+        },
+        {
+          "check": "reference_force_atom0_x",
+          "measured": -0.1241954891867334,
+          "expected": -0.1241954891867334,
+          "absolute_error": 0.0,
+          "tolerance": 1e-07,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "case": "morse-cu-distorted",
+      "method": "morse",
+      "formula": "Cu4",
+      "structure_xyz": "4\nLattice=\"3.61 0.0 0.0 0.0 3.61 0.0 0.0 0.0 3.61\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nCu       0.12000000       0.04000000       0.06000000\nCu       0.00000000       1.80500000       1.80500000\nCu       1.80500000       0.00000000       1.80500000\nCu       1.80500000       1.80500000       0.00000000\n",
+      "structure_sha256": "e9140e6883f1e10a50525080a0886acce6edd8616ed3fbe32c9038bb6fec2eaa",
+      "potential": {
+        "id": "morse",
+        "method": "ASE Morse (Cu)",
+        "parameters": {
+          "epsilon": 0.3429,
+          "r0": 2.866,
+          "rho0": 3.8943208,
+          "rcut1": 1.9,
+          "rcut2": 2.7
+        },
+        "parameter_source": "https://doi.org/10.1103/PhysRev.114.687"
+      },
+      "reference": null,
+      "energy_ev_per_atom": -3.4058231457040735,
+      "forces_ev_per_angstrom": [
+        [
+          -1.5490285409306794,
+          -0.5233036235429536,
+          -0.783469646694449
+        ],
+        [
+          -0.2128198203195481,
+          0.2917422537629868,
+          0.43437528941058123
+        ],
+        [
+          0.8849825350381038,
+          -0.07473195243267793,
+          0.4602612888626651
+        ],
+        [
+          0.8768658262121233,
+          0.3062933222126448,
+          -0.11116693157879765
+        ]
+      ],
+      "checks": [
+        {
+          "check": "translation_permutation_energy",
+          "measured": -3.4058231457040735,
+          "expected": -3.4058231457040735,
+          "absolute_error": 0.0,
+          "tolerance": 2e-08,
+          "passed": true
+        },
+        {
+          "check": "translation_permutation_force_max",
+          "measured": 1.1879386363489175e-14,
+          "expected": 0.0,
+          "absolute_error": 1.1879386363489175e-14,
+          "tolerance": 2e-07,
+          "passed": true
+        },
+        {
+          "check": "central_difference_force_atom0_x",
+          "measured": -1.5490285409306794,
+          "expected": -1.5490285432306905,
+          "absolute_error": 2.3000110704884946e-09,
+          "tolerance": 2e-06,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "case": "morse-cu-expanded",
+      "method": "morse",
+      "formula": "Cu4",
+      "structure_xyz": "4\nLattice=\"3.75 0.0 0.0 0.0 3.75 0.0 0.0 0.0 3.75\" Properties=species:S:1:pos:R:3 pbc=\"T T T\"\nCu       0.03000000      -0.08000000       0.02000000\nCu       0.00000000       1.87500000       1.87500000\nCu       1.87500000       0.00000000       1.87500000\nCu       1.87500000       1.87500000       0.00000000\n",
+      "structure_sha256": "c630dd53f67d3566085d0fc48ddd46e9ab7646b3409887d881b1041982396485",
+      "potential": {
+        "id": "morse",
+        "method": "ASE Morse (Cu)",
+        "parameters": {
+          "epsilon": 0.3429,
+          "r0": 2.866,
+          "rho0": 3.8943208,
+          "rcut1": 1.9,
+          "rcut2": 2.7
+        },
+        "parameter_source": "https://doi.org/10.1103/PhysRev.114.687"
+      },
+      "reference": null,
+      "energy_ev_per_atom": -3.3770901073428004,
+      "forces_ev_per_angstrom": [
+        [
+          -0.2843856938243847,
+          0.7540229688492693,
+          -0.18968429101219514
+        ],
+        [
+          -0.034365677728461386,
+          -0.4212114615841802,
+          0.10768249322084555
+        ],
+        [
+          0.15715169816177715,
+          0.08939022706998148,
+          0.1049647567827804
+        ],
+        [
+          0.16159967339106918,
+          -0.42220173433507074,
+          -0.02296295899143036
+        ]
+      ],
+      "checks": [
+        {
+          "check": "translation_permutation_energy",
+          "measured": -3.3770901073427986,
+          "expected": -3.3770901073428004,
+          "absolute_error": 1.7763568394002505e-15,
+          "tolerance": 2e-08,
+          "passed": true
+        },
+        {
+          "check": "translation_permutation_force_max",
+          "measured": 6.9111383282915995e-15,
+          "expected": 0.0,
+          "absolute_error": 6.9111383282915995e-15,
+          "tolerance": 2e-07,
+          "passed": true
+        },
+        {
+          "check": "central_difference_force_atom0_x",
+          "measured": -0.2843856938243847,
+          "expected": -0.2843856944778622,
+          "absolute_error": 6.534774943389721e-10,
+          "tolerance": 2e-06,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "case": "morse-cu-dimer",
+      "method": "morse",
+      "formula": "Cu2",
+      "structure_xyz": "2\nLattice=\"12.0 0.0 0.0 0.0 12.0 0.0 0.0 0.0 12.0\" Properties=species:S:1:pos:R:3 pbc=\"F F F\"\nCu       0.00000000       0.00000000       0.00000000\nCu       2.86600000       0.00000000       0.00000000\n",
+      "structure_sha256": "93971ed8c33fe684ed2e40376e79ca0d432edfe56786a4a385c7d96b2e297db5",
+      "potential": {
+        "id": "morse",
+        "method": "ASE Morse (Cu)",
+        "parameters": {
+          "epsilon": 0.3429,
+          "r0": 2.866,
+          "rho0": 3.8943208,
+          "rcut1": 1.9,
+          "rcut2": 2.7
+        },
+        "parameter_source": "https://doi.org/10.1103/PhysRev.114.687"
+      },
+      "reference": {
+        "source": "https://doi.org/10.1103/PhysRev.114.687",
+        "basis": "Morse pair minimum at r0=2.866 Å with the repository's copper depth of 0.3429 eV. One pair shared by two atoms, before the switching region.",
+        "energy_ev_per_atom": -0.17145,
+        "force_atom0_x_ev_per_angstrom": 0.0
+      },
+      "energy_ev_per_atom": -0.17145,
+      "forces_ev_per_angstrom": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "checks": [
+        {
+          "check": "translation_permutation_energy",
+          "measured": -0.17145,
+          "expected": -0.17145,
+          "absolute_error": 0.0,
+          "tolerance": 2e-08,
+          "passed": true
+        },
+        {
+          "check": "translation_permutation_force_max",
+          "measured": 0.0,
+          "expected": 0.0,
+          "absolute_error": 0.0,
+          "tolerance": 2e-07,
+          "passed": true
+        },
+        {
+          "check": "central_difference_force_atom0_x",
+          "measured": 0.0,
+          "expected": -8.602840662064182e-09,
+          "absolute_error": 8.602840662064182e-09,
+          "tolerance": 2e-06,
+          "passed": true
+        },
+        {
+          "check": "reference_energy_per_atom",
+          "measured": -0.17145,
+          "expected": -0.17145,
+          "absolute_error": 0.0,
+          "tolerance": 2e-08,
+          "passed": true
+        },
+        {
+          "check": "reference_force_atom0_x",
+          "measured": 0.0,
+          "expected": 0.0,
+          "absolute_error": 0.0,
+          "tolerance": 2e-07,
+          "passed": true
+        }
+      ],
+      "passed": true
+    }
+  ]
+}

@@ -72,7 +72,7 @@ h2 { font-size: 19px; letter-spacing: -.02em; }
 label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 6px; }
 .input-title { margin-top: 8px; }
 .input-title label { margin: 0; }
-select, input[type="number"], textarea {
+select, input[type="number"], input[type="text"], textarea {
   display: block; width: 100%; min-height: 44px; background: var(--field); color: inherit;
   border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 16px;
 }
@@ -112,10 +112,14 @@ button:active:not(:disabled), nav a:active, .downloads a:active { transform: sca
 figure { padding: 11px; border-radius: 13px; background: var(--field); }
 figcaption, summary { font-size: 13px; font-weight: 650; }
 #plot { display: block; width: 100%; height: 135px; }
+#analysis-sources { padding-left: 1.3rem; }
+#analysis-sources li::marker { color: var(--series-color); }
 .downloads { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
 details { margin-top: 12px; }
 summary { cursor: pointer; padding: 8px 0; }
 #events li { padding: 7px 0; font-size: 13px; }
+#coordinates, #remote-log { max-height: 14rem; overflow: auto; background: var(--field); padding: 10px; }
+#task-progress:empty, #task-connection:empty { display: none; }
 #report { animation: appear .28s var(--ease) both; }
 @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 780px) {
@@ -123,7 +127,11 @@ summary { cursor: pointer; padding: 8px 0; }
   .history { grid-row: 4; }
   .topbar, main { width: calc(100% - 28px); }
 }
-@media (max-width: 450px) { .brand span, .engine { display: none; } .card { padding: 14px; } }
+@media (max-width: 450px) {
+  .brand span, .engine { display: none; }
+  .card { padding: 14px; }
+  .fields { grid-template-columns: 1fr; }
+}
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #121a2b; --light: #172237; --wash: #143637; --glow: #28385e;

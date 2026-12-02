@@ -1,8 +1,11 @@
+import json
 import re
+from hashlib import sha256
+from time import perf_counter
 from typing import Literal, Protocol
 
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .catalog import REFERENCES
 
@@ -11,12 +14,16 @@ Calculation = Literal["relaxation", "energy"]
 
 
 class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     action: Literal["lookup", "calculate", "research_calculate"]
     material: Material | None = Field(description="Material named by the user, or null")
     calculation: Calculation | None = Field(description="Calculation requested by the user, or null")
 
 
 class GroundedAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     answer: str = Field(min_length=1, max_length=1200)
     citations: list[str] = Field(max_length=3, description="IDs of evidence used in the answer")
 
@@ -27,7 +34,17 @@ class Planner(Protocol):
 
 
 class PlannerFailure(RuntimeError):
-    pass
+    def __init__(self, message: str, metrics: dict | None = None, *, category: str = "unavailable"):
+        super().__init__(message)
+        self.metrics = metrics or {}
+        self.category = category
+
+
+class ModelCapabilities(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool_calling: StrictBool = True
+    structured_output: StrictBool = False
 
 
 class OfflinePlanner:
@@ -52,7 +69,7 @@ class OfflinePlanner:
             calculation = "relaxation"
         elif any(term in query for term in ("能量", "energy")):
             calculation = "energy"
-        explicit = any(term in query for term in ("提交", "帮我算")) or bool(
+        explicit = any(term in query for term in ("提交", "帮我算", "算一下")) or bool(
             re.search(r"\b(submit|compute|calculate|simulate|run)\b", query)
         )
         question = any(term in query for term in ("什么", "如何", "为什么", "怎么", "区别", "单位", "？", "?"))
@@ -76,10 +93,11 @@ class OfflinePlanner:
 class ChatCompletionsPlanner:
     """Optional adapter for a user-configured Chat Completions endpoint."""
 
-    def __init__(self, base_url: str, api_key: str, model: str):
+    def __init__(self, base_url: str, api_key: str, model: str, capabilities: ModelCapabilities | None = None):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        self.capabilities = capabilities or ModelCapabilities()
 
     def decide(self, message: str) -> tuple[Decision, dict]:
         return self.structured(
@@ -122,22 +140,40 @@ class ChatCompletionsPlanner:
         )
 
     def structured(self, name, schema, description, messages, *, max_tokens):
-        reply, metrics = self.complete(
-            messages=messages, max_tokens=max_tokens,
-            tools=[{"type": "function", "function": {
-                "name": name, "description": description, "parameters": schema.model_json_schema(),
-            }}],
-            tool_choice={"type": "function", "function": {"name": name}},
-        )
+        contract = {"name": name, "description": description}
+        payload_schema = schema.model_json_schema()
+        if self.capabilities.tool_calling:
+            protocol = "tool_calling"
+            options = {
+                "tools": [{"type": "function", "function": {**contract, "parameters": payload_schema}}],
+                "tool_choice": {"type": "function", "function": {"name": name}},
+            }
+        elif self.capabilities.structured_output:
+            protocol = "structured_output"
+            options = {"response_format": {"type": "json_schema", "json_schema": {**contract, "schema": payload_schema}}}
+        else:
+            raise PlannerFailure("Model has no structured protocol enabled", {"model": self.model}, category="capability")
+        prompt_parts = {"system": [item["content"] for item in messages if item["role"] == "system"],
+                        "contract": options, "max_tokens": max_tokens}
+        prompt_version = sha256(json.dumps(prompt_parts, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        reply, metrics = self.complete(prompt_version=prompt_version, protocol=protocol,
+                                       messages=messages, max_tokens=max_tokens, **options)
         try:
-            calls = reply["tool_calls"]
-            if len(calls) != 1 or calls[0]["function"]["name"] != name:
-                raise ValueError("Unexpected tool call")
-            return schema.model_validate_json(calls[0]["function"]["arguments"]), metrics
+            if protocol == "tool_calling":
+                calls = reply["tool_calls"]
+                if len(calls) != 1 or calls[0]["function"]["name"] != name:
+                    raise ValueError("Unexpected tool call")
+                arguments = calls[0]["function"]["arguments"]
+            else:
+                arguments = reply["content"]
+            return schema.model_validate_json(arguments), metrics
         except (KeyError, IndexError, TypeError, ValueError) as error:
-            raise PlannerFailure("Invalid response from model") from error
+            raise PlannerFailure("Invalid response from model", metrics, category="invalid_format") from error
 
-    def complete(self, **body) -> tuple[dict, dict]:
+    def complete(self, *, prompt_version: str, protocol: str, **body) -> tuple[dict, dict]:
+        started = perf_counter()
+        metrics = {"mode": "model", "model": self.model, "prompt_version": prompt_version,
+                   "protocol": protocol, "output_token_limit": body["max_tokens"]}
         try:
             response = httpx.post(
                 f"{self.base_url}/chat/completions",
@@ -146,18 +182,32 @@ class ChatCompletionsPlanner:
                 timeout=12,
             )
             response.raise_for_status()
+        except httpx.HTTPError as error:
+            if isinstance(error, httpx.TimeoutException):
+                category = "timeout"
+            elif isinstance(error, httpx.HTTPStatusError) and error.response.status_code in {402, 429}:
+                category = "quota"
+            else:
+                category = "unavailable"
+            metrics["model_elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
+            raise PlannerFailure("Model request failed", metrics, category=category) from error
+        metrics["model_elapsed_ms"] = round((perf_counter() - started) * 1000, 2)
+        try:
             payload = response.json()
+            if not isinstance(payload, dict):
+                raise TypeError("Expected a response object")
+            reported_model = payload.get("model")
+            if isinstance(reported_model, str):
+                metrics["reported_model"] = reported_model
+            usage = payload.get("usage")
+            if isinstance(usage, dict):
+                metrics.update({
+                    key: usage[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+                    if type(usage.get(key)) is int and usage[key] >= 0
+                })
             message = payload["choices"][0]["message"]
             if not isinstance(message, dict):
                 raise TypeError("Expected a message object")
-            usage = payload.get("usage") or {}
-            counts = {
-                key: usage[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens")
-                if type(usage.get(key)) is int and usage[key] >= 0
-            }
-            return message, {
-                "mode": "model", "model": self.model,
-                "output_token_limit": body["max_tokens"], **counts,
-            }
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
-            raise PlannerFailure("Model request failed") from error
+            return message, metrics
+        except (KeyError, IndexError, TypeError, ValueError) as error:
+            raise PlannerFailure("Invalid response from model", metrics, category="invalid_format") from error
