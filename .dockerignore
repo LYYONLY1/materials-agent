@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!materials_agent/
+!materials_agent/**
+materials_agent/**/__pycache__/

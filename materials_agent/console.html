@@ -115,6 +115,8 @@
   .error { color: var(--danger); margin-top: 10px; }
   .error:empty { margin: 0; }
   .profile { margin-top: 11px; }
+  .structure-card { padding: 10px 12px; background: var(--field); border-radius: 10px; margin: 8px 0; }
+  .structure-card p { margin: 4px 0 0; }
   #audit { margin-top: 9px; }
   #result { white-space: pre-line; }
   #result .sources { white-space: normal; }
@@ -194,11 +196,16 @@
 </header>
 <main>
   <div class="intro"><h1>材料计算工作台</h1><p class="muted">查询材料资料、提交计算并查看执行记录。</p></div>
+  <p id="project-session" class="small" hidden></p>
   <div class="layout">
     <div>
       <section class="panel">
         <h2>提交请求</h2>
         <form id="request">
+          <div id="draft-source" hidden>
+            <div id="draft-source-card" aria-live="polite"></div>
+            <button id="detach-draft-source" type="button">取消引用结构</button>
+          </div>
           <label for="message">材料问题或计算指令</label>
           <textarea id="message" required maxlength="1200" placeholder="例如：提交硅的能量计算"></textarea>
           <div class="examples">
@@ -235,12 +242,138 @@
           </div>
           <label class="checkbox"><input id="approval" type="checkbox"> 普通计算也需要人工确认</label>
           <button class="primary" id="submit" type="submit">运行 Agent</button>
+          <button id="preview-research-plan" type="button">生成多步计划</button>
           <p id="message-error" class="error small" role="alert"></p>
         </form>
+        <details>
+          <summary>项目偏好</summary>
+          <p id="preferences-status" class="muted small" aria-live="polite"></p>
+          <button id="save-preferences" type="button">将上方选项保存为默认值</button>
+          <button id="clear-preferences" type="button">清除默认值</button>
+        </details>
+        <details id="knowledge-library">
+          <summary>项目资料</summary>
+          <form id="knowledge-search">
+            <label for="knowledge-query">资料检索</label>
+            <input id="knowledge-query" name="q" type="search" maxlength="300" required>
+            <label for="knowledge-mode">检索方式</label>
+            <select id="knowledge-mode" name="mode">
+              <option value="hybrid">关键词与字符</option><option value="bm25">BM25</option>
+              <option value="fused">融合本地向量</option><option value="reranked">融合并逐句重排</option>
+            </select>
+            <details>
+              <summary>材料属性筛选</summary>
+              <div class="settings">
+                <div><label for="knowledge-element">元素</label><input id="knowledge-element" name="element" maxlength="2"></div>
+                <div><label for="knowledge-formula">化学式</label><input id="knowledge-formula" name="formula" maxlength="48"></div>
+                <div><label for="knowledge-group">空间群编号</label><input id="knowledge-group" name="space_group" type="number" min="1" max="230"></div>
+                <div><label for="knowledge-property">物性</label><select id="knowledge-property" name="property">
+                  <option value="">不限</option><option value="lattice_constant">晶格常数</option><option value="bulk_modulus">体模量</option>
+                  <option value="formation_energy">形成能</option><option value="band_gap">带隙</option>
+                </select></div>
+                <div><label for="knowledge-method">方法</label><select id="knowledge-method" name="method">
+                  <option value="">不限</option><option value="experiment">实验</option><option value="dft">DFT</option>
+                  <option value="emt">EMT</option><option value="morse">Morse</option><option value="mace">MACE</option>
+                </select></div>
+                <div><label for="knowledge-temperature">温度（K）</label><input id="knowledge-temperature" name="temperature_k" type="number" min="0" max="10000" step="any"></div>
+                <div><label for="knowledge-unit">单位</label><input id="knowledge-unit" name="unit" maxlength="12"></div>
+                <div><label for="knowledge-condition">条件</label><input id="knowledge-condition" name="condition" maxlength="120"></div>
+              </div>
+            </details>
+            <button type="submit">检索资料</button>
+          </form>
+          <div id="knowledge-hits" aria-live="polite"></div>
+          <form id="evidence-claim" hidden>
+            <label for="claim-evidence">核验数值来源</label>
+            <select id="claim-evidence" name="evidence_id" required></select>
+            <div class="settings">
+              <div><label for="claim-value">数值</label><input id="claim-value" name="value" inputmode="decimal" maxlength="30" required></div>
+              <div><label for="claim-unit">单位</label><input id="claim-unit" name="unit" maxlength="12" required></div>
+            </div>
+            <label for="claim-reference">参考态</label>
+            <input id="claim-reference" name="reference_state" maxlength="160">
+            <button type="submit">核验</button>
+            <p id="claim-result" class="small" role="status"></p>
+          </form>
+          <button id="rebuild-knowledge" type="button">更新资料索引</button>
+          <p id="knowledge-progress" class="muted small" role="status"></p>
+          <ul id="knowledge-documents"></ul>
+        </details>
+        <details id="conversation-history">
+          <summary>会话历史</summary>
+          <p id="conversation-source" class="muted small"></p>
+          <button id="clear-source" type="button" hidden>取消固定结构</button>
+          <button id="new-conversation" type="button">新会话</button>
+          <form id="conversation-search">
+            <label for="history-query">搜索会话记录</label>
+            <input id="history-query" type="search" maxlength="1200">
+            <label class="checkbox"><input id="history-favorites" type="checkbox"> 只看收藏</label>
+            <button type="submit">搜索</button>
+          </form>
+          <p id="conversation-status" class="muted small" aria-live="polite"></p>
+          <ol id="conversation-runs"></ol>
+        </details>
+        <details id="templates">
+          <summary>流程模板</summary>
+          <div class="settings">
+            <div><label for="template-id">模板</label><select id="template-id"></select></div>
+            <div><label for="template-version">版本</label><select id="template-version"></select></div>
+          </div>
+          <label for="template-name">模板名称</label><input id="template-name" maxlength="80">
+          <label for="template-parameters">模板参数 JSON</label><textarea id="template-parameters" rows="8" spellcheck="false"></textarea>
+          <button type="button" data-template-action="preview">生成模板草案</button>
+          <button type="button" data-template-action="revise">保存修改为新版本</button>
+          <button type="button" data-template-action="restore">从所选版本回滚</button>
+          <button type="button" data-template-action="copy">复制所选版本</button>
+          <button type="button" data-template-action="save" id="save-plan-template" hidden>保存当前计划为模板</button>
+          <button type="button" data-template-action="replace" id="replace-template-plan" hidden>把当前计划保存为所选模板的新版本</button>
+          <p id="template-status" class="muted small" aria-live="polite"></p>
+        </details>
+      </section>
+      <section class="panel" id="research-plan-panel" hidden>
+        <h2>多步研究计划</h2>
+        <form id="research-plan-form">
+          <div class="settings">
+            <div><label for="research-parallelism">批次并发上限</label><input id="research-parallelism" type="number" min="1" max="4"></div>
+            <div><label for="research-failure-policy">子任务失败时</label><select id="research-failure-policy">
+              <option value="continue">继续独立步骤</option><option value="stop">停止派发新计算</option>
+            </select></div>
+          </div>
+          <label for="research-plan-steps">步骤及依赖，可编辑 JSON</label>
+          <textarea id="research-plan-steps" rows="14" spellcheck="false" class="monospace"></textarea>
+          <button class="primary" type="submit" disabled>批准并运行计划</button>
+        </form>
+        <p id="research-plan-budget" class="muted small" aria-live="polite"></p>
+        <p id="research-plan-status" class="muted small" aria-live="polite"></p>
+        <a id="research-template-source" hidden target="_blank" rel="noreferrer">查看模板版本</a>
+        <button id="research-plan-pause" type="button" hidden>暂停计划</button>
+        <p id="research-plan-control-error" class="error small" role="alert"></p>
+        <ol id="research-plan-progress"></ol>
+        <details id="research-additions" hidden>
+          <summary>追加步骤</summary>
+          <form id="research-additions-form">
+            <label for="research-additions-steps">新步骤数组，可引用已有步骤 ID</label>
+            <textarea id="research-additions-steps" rows="7" spellcheck="false" class="monospace"></textarea>
+            <button type="button" id="research-additions-preview">核对追加预算</button>
+            <button type="submit" id="research-additions-approve" disabled>批准追加</button>
+            <p id="research-additions-budget" class="muted small" aria-live="polite"></p>
+          </form>
+        </details>
       </section>
       <section class="panel" id="clarification" hidden>
         <h2 id="clarification-title">补充参数</h2>
         <form id="resume"><div id="fields"></div><button class="primary">继续执行</button><p id="resume-error" class="error small" role="alert"></p></form>
+        <details id="revision-details">
+          <summary>修订当前计划</summary>
+          <form id="revision-form">
+            <label for="revision-message">请求内容</label><textarea id="revision-message" maxlength="1200" required></textarea>
+            <label for="revision-backend">计算后端</label><select id="revision-backend"><option value="mock">模拟</option><option value="ase">ASE / EMT</option></select>
+            <label for="revision-profile">回答策略</label><select id="revision-profile"><option value="standard">标准</option><option value="verified">证据核验</option></select>
+            <label for="revision-potential">势函数</label><select id="revision-potential"><option value="emt">EMT</option><option value="morse">Morse（纯铜）</option><option value="mace">MACE（本地模型）</option></select>
+            <button type="submit">生成新计划</button>
+            <p id="revision-status" class="error small" role="alert"></p>
+          </form>
+        </details>
       </section>
       <section class="panel" id="result-panel" hidden><h2>结果</h2><div id="result"></div></section>
     </div>
@@ -251,12 +384,33 @@
         <span id="status" class="pill" role="status"></span>
         <div class="summary small">
           <span>运行 ID <span id="run-id" class="monospace"></span></span>
+          <a id="run-trace" target="_blank" rel="noreferrer">运行追踪 JSON</a>
           <span id="task-label" hidden>任务 ID <span id="task-id" class="monospace"></span></span>
           <span id="attempts"></span>
         </div>
         <p id="audit" class="muted small"></p>
+        <details id="route-feedback">
+          <summary>纠正路由</summary>
+          <form id="feedback-form">
+            <label for="feedback-action">期望操作</label>
+            <select id="feedback-action" name="expected_action" required>
+              <option value="">选择期望操作</option>
+              <option value="lookup">查询资料</option>
+              <option value="calculate">计算材料</option>
+              <option value="research_calculate">先查询再计算</option>
+              <option value="continue_structure">接续结构计算</option>
+              <option value="cancel_task">取消任务</option>
+              <option value="no_action">保留任务状态</option>
+            </select>
+            <label for="feedback-correction">纠正说明</label>
+            <textarea id="feedback-correction" name="correction" maxlength="1200" required></textarea>
+            <button type="submit">导出回放用例</button>
+            <p id="feedback-error" class="error small" role="alert"></p>
+          </form>
+        </details>
         <h3>Agent 节点</h3><ol class="log" id="trace"></ol>
-        <div id="worker-panel" hidden><h3>后台任务</h3><ol class="log" id="events"></ol></div>
+        <div id="worker-panel" hidden><h3>后台任务</h3><button id="cancel-task" type="button" hidden>取消计算</button>
+          <p id="worker-connection" class="muted small" role="status"></p><ol class="log" id="events"></ol></div>
       </div>
     </section>
   </div>
@@ -265,12 +419,16 @@
   const $ = id => document.getElementById(id);
   const materialEntries = [["silicon", "硅"], ["aluminum", "铝"], ["iron", "铁"]];
   const calculationEntries = [["energy", "能量计算"], ["relaxation", "几何优化"]];
+  const calculationLabels = new Map([...calculationEntries, ["eos", "体积扫描（9 个单点）"]]);
   const fieldLabels = { material: "材料", calculation: "计算类型" };
   const stepLabels = { plan: "解析请求", clarify: "接收补充参数", retrieve: "检索与排序", lookup: "生成带引用的回答", draft: "选取证据原文", verify: "核验原文与引用", approve: "人工确认", queue: "提交计算任务" };
   const reviewLabels = { verified: "核验通过", unknown_citation: "引用不在候选证据中", unverified_excerpt: "文字与原文不符", missing_citation: "未提供引用", no_draft: "没有可核验的回答" };
-  const routeLabels = { rule: "规则路由", fallback: "只读降级", model: "模型路由", offline: "离线路由" };
-  const eventLabels = { queued: "任务已入队", started: "开始计算", retry_scheduled: "已安排重试", succeeded: "计算成功", failed: "计算失败" };
-  const statusLabels = {completed: "工作流完成", needs_input: "等待补充", pending: "流程未完成", queued: "任务已入队", running: "计算中", succeeded: "任务成功", failed: "任务失败"};
+  const routeLabels = { rule: "规则路由", fallback: "离线回退", model: "模型路由", offline: "离线路由" };
+  const routeReasons = { known_intent: "命中已知请求规则", planner_unavailable_read_only: "规划失败，回退到只读查询" };
+  const modelFailures = {timeout: "模型超时", quota: "模型配额或限流", invalid_format: "模型返回格式无效",
+                         unavailable: "模型不可用", capability: "模型缺少结构化能力"};
+  const eventLabels = { queued: "任务已入队", started: "开始计算", retry_scheduled: "已安排重试", succeeded: "计算成功", failed: "计算失败", cancelled: "计算已取消" };
+  const statusLabels = {completed: "工作流完成", needs_input: "等待补充", pending: "流程未完成", queued: "任务已入队", running: "计算中", succeeded: "任务成功", failed: "任务失败", cancelled: "已取消", superseded: "已被新版本替代"};
   let viewVersion = 0;
   let displayedRun;
   let retry;
@@ -281,7 +439,13 @@
     if (key) headers["Idempotency-Key"] = key;
     const response = await fetch(path, {method, headers, body: body && JSON.stringify(body)});
     const payload = await response.json();
-    if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "请求参数有误");
+    if (!response.ok) {
+      const details = payload.detail;
+      const fields = Array.isArray(details) ? details.map(issue =>
+        [...(issue.loc ?? []).filter(part => part !== "body"), issue.msg].join(" · ")
+      ).join("。") : "";
+      throw new Error(typeof details === "string" ? details : fields || "请求参数有误");
+    }
     return payload;
   }
   function addRow(container, name, detail, timing, arriving = false) {
@@ -300,6 +464,7 @@
       item.append(description);
     }
     container.append(item);
+    return item;
   }
   function showStatus(status) {
     const badge = $("status");
@@ -307,24 +472,57 @@
     badge.dataset.state = status;
     badge.textContent = statusLabels[status];
   }
-  function populateFields(fields, pending, evidence) {
+  function sourceLink(source) {
+    const link = document.createElement("a");
+    link.href = "/?experiment=" + source.task_id;
+    const stage = source.stage?.startsWith("sample-") ? "体积扫描第 " + source.stage.slice(7) + " 个测点"
+      : source.stage === "initial" ? "初始结构" : "最终结构";
+    link.textContent = "来源实验 " + source.formula + " · " + stage + " · " + source.task_id.slice(0, 8);
+    return link;
+  }
+  function structureCard(source) {
+    const card = document.createElement("div");
+    card.className = "structure-card";
+    const geometry = document.createElement("p");
+    geometry.className = "muted small";
+    const lengths = source.lattice?.map(axis => Math.hypot(...axis).toFixed(3)).join(" × ") ?? source.cell;
+    const periodic = source.pbc?.flatMap((enabled, axis) => enabled ? ["abc"[axis]] : []);
+    geometry.textContent = [source.atom_count + " 个原子", lengths + " Å",
+      periodic && (periodic.length ? "周期方向 " + periodic.join("、") : "非周期结构")].filter(Boolean).join(" · ");
+    card.append(sourceLink(source), geometry);
+    return card;
+  }
+  function populateFields(fields, pending, evidence, sources, purpose) {
     $("fields").replaceChildren();
     $("resume-error").textContent = "";
-    $("clarification-title").textContent = pending ? "确认计算任务" : "补充参数";
+    $("clarification-title").textContent = purpose === "cancel" ? "选择要取消的任务"
+      : purpose === "cancel_approval" ? "确认取消任务" : pending ? "确认计算任务" : sources.length ? "选择来源实验" : "补充参数";
     if (evidence.length) $("fields").append(sourceList(evidence));
+    if (pending?.source) $("fields").append(structureCard(pending.source));
+    if (pending?.source?.converged === false) {
+      const note = document.createElement("p");
+      note.textContent = "来源优化达到迭代上限，以下计算将使用最后一步结构。";
+      $("fields").append(note);
+    }
     for (const field of fields) {
       const label = document.createElement("label");
       label.htmlFor = "field-" + field;
       label.textContent = field === "approved"
-        ? [new Map(materialEntries).get(pending.material), new Map(calculationEntries).get(pending.calculation),
-           pending.backend === "ase" ? "ASE / EMT" : "模拟任务"].join(" · ")
-        : fieldLabels[field];
+        ? (purpose === "cancel_approval" ? "取消任务 " + pending.task_id.slice(0, 8)
+          : [new Map(materialEntries).get(pending.material) || pending.material, calculationLabels.get(pending.calculation),
+           pending.backend === "ase" ? (pending.potential?.method ?? "ASE / EMT") : "模拟任务",
+           pending.energy_unit].filter(Boolean).join(" · "))
+        : purpose === "cancel" ? "任务" : fieldLabels[field] || "最终结构";
       const select = document.createElement("select");
       select.id = label.htmlFor;
       select.name = field;
-      const entries = field === "approved" ? [["true", "批准提交"], ["false", "拒绝提交"]]
-        : field === "material" ? materialEntries : calculationEntries;
-      if (field === "approved") {
+      const entries = field === "approved" ? (purpose === "cancel_approval" ? [["true", "确认取消"], ["false", "保留任务"]]
+        : [["true", "批准提交"], ["false", "拒绝提交"]])
+        : field === "source_task_id" ? sources.map(source => [
+          source.task_id, source.formula + " · " + new Date(source.created_at * 1000).toLocaleString() +
+          " · " + source.task_id.slice(0, 8),
+        ]) : field === "material" ? materialEntries : calculationEntries;
+      if (field === "approved" || field === "source_task_id") {
         select.required = true;
         select.add(new Option("请选择", "", true, true));
       }
@@ -332,7 +530,7 @@
       $("fields").append(label, select);
     }
   }
-  function sourceList(evidence, citations = []) {
+  function sourceList(evidence, citations = [], excerpts = false) {
     const sources = document.createElement("ul");
     sources.className = "sources";
     for (const item of evidence) {
@@ -345,14 +543,41 @@
         label.rel = "noreferrer";
       }
       row.append(label);
+      const fields = item.material_fields;
+      if (fields) {
+        const caption = document.createElement("span");
+        caption.className = "muted small";
+        caption.textContent = [fields.formula, fields.method === "experiment" ? "实验" : fields.method?.toUpperCase(),
+          fields.space_group ? "空间群 " + fields.space_group : "", [fields.value, fields.unit].filter(Boolean).join(" "),
+          fields.temperature_k == null ? "" : fields.temperature_k + " K", fields.condition, fields.reference_state].filter(Boolean).join(" · ");
+        if (caption.textContent) row.append(" · ", caption);
+      }
+      if (excerpts) {
+        const excerpt = document.createElement("p");
+        excerpt.textContent = item.text;
+        row.append(excerpt);
+      }
       sources.append(row);
     }
     return sources;
+  }
+  function showEvidenceDifferences(container, comparisons = []) {
+    const labels = {conditions_differ: "数值和条件有差异", reported_values_differ: "报告数值有差异",
+      unit_mismatch: "单位基准不一致"};
+    for (const comparison of comparisons) {
+      const label = document.createElement("p");
+      label.textContent = labels[comparison.status];
+      container.append(label, sourceList(comparison.sources));
+    }
   }
   function present(run) {
     const version = ++viewVersion;
     eventStream?.close();
     displayedRun = run.run_id;
+    $("route-feedback").hidden = !run.trace.some(step => step.step === "plan");
+    $("route-feedback").open = false;
+    $("feedback-form").reset();
+    $("feedback-error").textContent = "";
     const url = new URL(location.href);
     url.searchParams.set("run", run.run_id);
     history.replaceState(null, "", url);
@@ -360,47 +585,89 @@
     $("activity").hidden = false;
     $("run-id").textContent = run.run_id.slice(0, 12);
     $("run-id").title = run.run_id;
+    $("run-trace").href = "/api/runs/" + run.run_id + "/trace";
     $("trace").replaceChildren();
     $("events").replaceChildren();
     $("task-label").hidden = true;
     $("worker-panel").hidden = true;
+    $("worker-connection").textContent = "";
     $("result-panel").hidden = true;
     $("attempts").textContent = "";
     $("profile").value = run.profile ?? "standard";
     const audit = run.audit;
-    $("audit").textContent = run.profile === "verified" && audit ? [
-      routeLabels[audit.route], "检索 " + audit.retrievals + " 次",
-      "证据草稿 " + audit.drafts + " 次",
+    $("audit").textContent = audit ? [
+      routeLabels[audit.route],
+      audit.answer_route === "fallback" || audit.answer_route === "offline" ? "本地证据" : "",
+      modelFailures[audit.failure_category],
+      run.profile === "verified" ? "检索 " + audit.retrievals + " 次" : "",
+      run.profile === "verified" ? "证据草稿 " + audit.drafts + " 次" : "",
       audit.reported_tokens == null ? "" : audit.reported_tokens + " tokens",
     ].filter(Boolean).join(" · ") : "";
     showStatus(run.status);
     $("clarification").hidden = run.status !== "needs_input";
-    if (run.status === "needs_input") populateFields(run.missing, run.pending_parameters, run.pending_evidence || []);
+    if (run.status === "needs_input") {
+      populateFields(run.missing, run.pending_parameters, run.pending_evidence || [], run.source_options || [], run.purpose);
+      const request = run.request_parameters || {};
+      $("revision-details").open = false;
+      $("revision-message").value = request.message ?? "";
+      $("revision-backend").value = request.backend ?? "mock";
+      $("revision-profile").value = request.profile ?? "standard";
+      $("revision-potential").value = request.potential ?? "emt";
+      $("revision-status").textContent = "";
+    }
     for (const step of run.trace) {
       const parameters = step.parameters || {};
       const details = [
-        (step.action && ({lookup:"资料查询", calculate:"材料计算", research_calculate:"查资料后计算"})[step.action]),
+        (step.action && ({lookup:"资料查询", calculate:"材料计算", research_calculate:"查资料后计算", continue_energy:"结构能量复算", continue_structure:"接续结构计算", cancel_task:"取消任务", no_action:"保留任务状态"})[step.action]),
         new Map(materialEntries).get(parameters.material || step.material),
-        new Map(calculationEntries).get(parameters.calculation),
+        calculationLabels.get(parameters.calculation),
         step.evidence_ids?.join(", "),
         step.strategy ? "第 " + step.attempt + " 次 · " + step.strategy : "",
         step.context_chars == null ? "" : "证据 " + step.context_chars + " 字符",
         reviewLabels[step.outcome],
-        ["rule", "fallback"].includes(step.metrics?.mode) ? routeLabels[step.metrics.mode] : "",
-        step.metrics?.reason === "answer_provider_error" ? "模型不可用" : "",
+        routeLabels[step.metrics?.mode],
+        routeReasons[step.metrics?.reason],
+        modelFailures[step.metrics?.failure_category],
         step.approved === undefined ? "" : step.approved ? "已批准" : "已拒绝",
-        step.metrics?.mode === "model" ? (
-          step.metrics.model + " · " + (step.metrics.total_tokens == null ? "供应商未提供用量" : step.metrics.total_tokens + " tokens")
-        ) : step.metrics?.mode === "offline" ? "离线模式" : "",
+        step.metrics?.reported_model ?? step.metrics?.model,
+        step.metrics?.prompt_version ? "提示版本 " + step.metrics.prompt_version.slice(0, 12) : "",
+        step.metrics?.output_token_limit == null ? ""
+          : step.metrics.total_tokens == null ? "供应商未提供用量" : step.metrics.total_tokens + " tokens",
       ].filter(Boolean).join(" · ");
-      addRow($("trace"), stepLabels[step.step], details, step.elapsed_ms);
+      const row = addRow($("trace"), stepLabels[step.step], details, step.elapsed_ms);
+      if (step.step === "queue" && step.task_id) {
+        const taskLink = document.createElement("a");
+        taskLink.href = "/api/tasks/" + encodeURIComponent(step.task_id);
+        taskLink.textContent = "任务 " + step.task_id;
+        row.append(taskLink);
+      }
     }
-    if (run.result?.kind === "reference") {
-      const paragraph = document.createElement("p");
-      paragraph.textContent = run.result.answer;
+    if (run.status === "needs_input" && run.missing.includes("approved")) {
+      const reason = run.purpose === "cancel_approval"
+        ? "取消将改变已有任务的状态，请先确认。"
+        : "这条请求会创建计算任务，确认参数后才会入队。";
+      addRow($("trace"), "等待人工确认", reason);
+    }
+    if (run.superseded_by) {
+      const replacement = document.createElement("a");
+      replacement.href = "/agent?run=" + run.superseded_by;
+      replacement.textContent = "打开新版本计划";
+      $("result").replaceChildren(replacement);
+      $("result-panel").hidden = false;
+    } else if (run.result?.kind === "reference") {
       const citations = run.result.citations ?? [];
       const evidence = run.result.evidence ?? (run.result.reference ? [run.result.reference] : []);
-      $("result").replaceChildren(paragraph, sourceList(evidence, citations));
+      const sentences = run.result.cited_sentences ?? [];
+      const output = $("result");
+      output.replaceChildren();
+      for (const sentence of sentences.length ? sentences : [{text: run.result.answer, citations: []}]) {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = sentence.text;
+        output.append(paragraph);
+        if (sentence.citations.length) output.append(sourceList(evidence.filter(item => sentence.citations.includes(item.id))));
+      }
+      output.append(sourceList(evidence, citations));
+      showEvidenceDifferences(output, run.result.comparisons);
       $("result-panel").hidden = false;
     } else if (run.result?.kind === "task") {
       if (run.result.evidence?.length) {
@@ -409,10 +676,30 @@
       }
       watchTask(run.result.task_id, version, run.result.evidence || []);
     } else if (run.result?.kind === "declined") {
-      $("result").textContent = "审批已拒绝，计算任务未创建。";
+      $("result").textContent = run.result.action === "cancel_task" ? "已保留任务。" : "审批已拒绝，计算任务未创建。";
       $("result-panel").hidden = false;
     } else if (run.result?.kind === "unsupported") {
-      $("result").textContent = "ASE / EMT 后端目前仅支持铝。可切换到模拟任务后重试。";
+      $("result").textContent = "该材料没有内置 ASE / EMT 样例。可在结构实验室导入支持的结构，或切换到模拟任务。";
+      api("/api/capabilities").then(capabilities => {
+        if (version !== viewVersion) return;
+        const elements = capabilities.calculation_backends.ase.elements;
+        const description = document.createElement("p");
+        description.textContent = "导入结构可使用 " + Object.keys(elements).join("、") + "。";
+        $("result").append(description);
+      }).catch(() => {});
+      $("result-panel").hidden = false;
+    } else if (run.result?.kind === "source_unavailable") {
+      $("result").textContent = run.result.reason;
+      $("result-panel").hidden = false;
+    } else if (run.result?.kind === "no_action" || run.result?.kind === "cancellation_unavailable") {
+      $("result").textContent = run.result.reason ?? "已保留当前任务状态。";
+      $("result-panel").hidden = false;
+    } else if (run.result?.kind === "task_cancelled") {
+      $("result").textContent = "任务已取消。";
+      $("result-panel").hidden = false;
+      watchTask(run.result.task_id, version, []);
+    } else if (run.result?.kind === "unsupported_potential") {
+      $("result").textContent = run.result.reason;
       $("result-panel").hidden = false;
     }
   }
@@ -436,7 +723,7 @@
     });
     stream.addEventListener("done", () => {
       stream.close();
-      pollTask(taskId, version, evidence, false);
+      pollTask(taskId, version, evidence, true);
     });
     stream.onerror = () => {
       if (++failures >= 2) {
@@ -446,10 +733,14 @@
     };
   }
   function isDone(status) {
-    return status === "succeeded" || status === "failed";
+    return ["succeeded", "failed", "cancelled"].includes(status);
   }
   function renderEvent(event, arriving = false) {
-    const error = ({
+    const failure = ({
+      invalid_input: "参数或运行配置无效", temporary: "暂时故障", timeout: "计算超时",
+      non_convergence: "计算未收敛", backend_unavailable: "计算后端不可用", execution: "执行失败",
+    })[event.details.category ?? event.details.outcome];
+    const error = failure || ({
       "Calculation tool timed out": "计算工具超时",
       "Worker lease expired": "执行进程未按时完成，任务租约过期",
       "Local calculation failed": "本地计算失败",
@@ -459,14 +750,34 @@
   }
   function renderResult(task, evidence) {
     const result = task.result;
-    if (result.backend === "ase") {
+    if (result.eos) {
+      const summary = document.createElement("p");
+      const scan = result.eos;
+      const count = scan.points.filter(point => point.energy_ev !== null).length;
+      const fit = scan.fit;
+      summary.textContent = result.method + " · " + count + "/" + scan.points.length + " 个有效测点" +
+        (fit ? " · 平衡晶格常数 " + fit.lattice_angstrom.toFixed(4) + " Å · 体模量 " +
+          fit.bulk_modulus_gpa.toFixed(2) + " GPa" : " · 未得到有效拟合");
+      const comparison = document.createElement("a");
+      comparison.href = "/?experiment=" + task.id;
+      comparison.textContent = "在结构实验室查看曲线和导出测点";
+      $("result").replaceChildren(summary, comparison);
+      if (task.parameters.source_task_id) {
+        const parent = document.createElement("p");
+        parent.append(sourceLink({task_id: task.parameters.source_task_id, formula: result.material, stage: task.parameters.structure?.source_stage}));
+        $("result").append(parent);
+      }
+    } else if (result.backend === "ase") {
       const summary = document.createElement("p");
       summary.textContent = result.method + " · " + result.atom_count + " 个原子";
       const metrics = document.createElement("dl");
       metrics.className = "metrics";
       for (const [label, value] of [
         ["势能", result.energy_ev.toFixed(4) + " eV"],
+        ["每原子势能", (result.energy_ev_per_atom ?? result.energy_ev / result.atom_count).toFixed(4) + " eV/原子"],
         ["最大原子受力", result.max_force_ev_per_angstrom.toFixed(4) + " eV/Å"],
+        ...(result.energy_reading && result.energy_reading.unit !== "eV/atom"
+          ? [["请求单位", result.energy_reading.value.toPrecision(8) + " " + result.energy_reading.unit]] : []),
       ]) {
         const metric = document.createElement("div");
         const term = document.createElement("dt");
@@ -484,6 +795,11 @@
       download.href = "/api/tasks/" + task.id + "/structure";
       download.textContent = "下载晶体结构（extxyz）";
       $("result").replaceChildren(summary, metrics, optimization, download);
+      if (task.parameters.source_task_id) {
+        const source = document.createElement("p");
+        source.append(sourceLink({task_id: task.parameters.source_task_id, formula: result.material, stage: task.parameters.structure?.source_stage}));
+        $("result").append(source);
+      }
       if (result.initial_structure_xyz) {
         const comparison = document.createElement("a");
         comparison.href = "/?experiment=" + task.id;
@@ -495,6 +811,15 @@
       $("result").textContent = "模拟评分 " + result.simulated_score + "（仅用于验证任务执行）";
     }
     if (evidence.length) $("result").append(sourceList(evidence));
+    const report = document.createElement("p");
+    for (const [format, label] of [["html", "实验报告 HTML"], ["md", "Markdown"], ["csv", "数值 CSV"], ["bib", "参考资料 BibTeX"]]) {
+      const link = document.createElement("a");
+      link.href = "/api/tasks/" + task.id + "/report." + format;
+      link.textContent = label;
+      if (report.childNodes.length) report.append(" · ");
+      report.append(link);
+    }
+    $("result").append(report);
     $("result-panel").hidden = false;
   }
   async function pollTask(taskId, version, evidence, repeat) {
@@ -506,6 +831,20 @@
       $("task-id").title = task.id;
       $("task-label").hidden = false;
       $("worker-panel").hidden = false;
+      $("worker-connection").textContent = "";
+      const cancel = $("cancel-task");
+      cancel.hidden = isDone(task.status);
+      cancel.onclick = async () => {
+        cancel.disabled = true;
+        try {
+          await api("/api/tasks/" + taskId + "/cancel", "POST");
+          if (version === viewVersion) await pollTask(taskId, version, evidence, false);
+        } catch (error) {
+          if (version === viewVersion) $("message-error").textContent = error.message;
+        } finally {
+          cancel.disabled = false;
+        }
+      };
       $("attempts").textContent = "已执行 " + task.attempts + " 次";
       showStatus(task.status);
       $("events").replaceChildren();
@@ -516,7 +855,11 @@
       }
       return task;
     } catch (error) {
-      if (version === viewVersion) $("message-error").textContent = error.message;
+      if (version !== viewVersion) return;
+      $("worker-panel").hidden = false;
+      $("cancel-task").hidden = true;
+      $("worker-connection").textContent = "暂时无法读取任务，正在重连。";
+      setTimeout(() => pollTask(taskId, version, evidence, true), 2000);
     }
   }
   function updateBackend() {
@@ -529,11 +872,636 @@
     button.setAttribute("aria-busy", String(busy));
   }
   $("backend").addEventListener("change", updateBackend);
+  const conversationId = sessionStorage.getItem("materials-conversation") || crypto.randomUUID().replaceAll("-", "");
+  sessionStorage.setItem("materials-conversation", conversationId);
+  const conversationUrl = "/api/conversations/" + conversationId;
+  const initialPreferences = {backend: $("backend").value, profile: $("profile").value, require_approval: $("approval").checked};
+  function applyPreferences(settings) {
+    $("backend").value = settings.backend ?? initialPreferences.backend;
+    $("profile").value = settings.profile ?? initialPreferences.profile;
+    $("approval").checked = settings.require_approval ?? initialPreferences.require_approval;
+    updateBackend();
+  }
+  async function changePreferences(settings) {
+    try {
+      const saved = await api("/api/preferences", "PUT", settings);
+      if (!Object.keys(saved).length) applyPreferences(saved);
+      $("preferences-status").textContent = Object.keys(saved).length ? "项目默认值已保存。" : "项目默认值已清除。";
+    } catch (error) {
+      $("preferences-status").textContent = error.message;
+    }
+  }
+  $("save-preferences").onclick = () => changePreferences({
+    backend: $("backend").value, profile: $("profile").value, require_approval: $("approval").checked,
+  });
+  $("clear-preferences").onclick = () => changePreferences({});
+  async function readKnowledgeLibrary(progressOnly = false) {
+    const library = await api("/api/knowledge/documents");
+    const progress = library.progress;
+    $("knowledge-progress").textContent = progress.state === "failed" ? progress.error
+      : progress.state === "indexing" ? "正在索引 " + progress.processed + " / " + progress.total + " · " + (progress.file ?? "")
+      : library.documents.length ? "已收录 " + library.documents.length + " 份 · 重建 " + progress.parsed + " · 复用 " + progress.reused
+      : "暂无项目资料";
+    if (progressOnly) return;
+    $("knowledge-documents").replaceChildren(...library.documents.map(record => {
+      const item = document.createElement("li");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "从索引移除";
+      remove.setAttribute("aria-label", "从索引移除 " + record.name);
+      remove.onclick = () => changeKnowledgeLibrary("/api/knowledge/documents/" + record.id, "DELETE", remove);
+      item.append(record.name + " · " + record.chunks + " 个片段 ", remove);
+      return item;
+    }));
+  }
+  async function changeKnowledgeLibrary(path, method, button) {
+    setSubmitting(button, true);
+    const timer = setInterval(() => readKnowledgeLibrary(true).catch(() => {}), 500);
+    try {
+      await api(path, method);
+      await readKnowledgeLibrary();
+    } catch (error) {
+      $("knowledge-progress").textContent = error.message;
+    } finally {
+      clearInterval(timer);
+      setSubmitting(button, false);
+    }
+  }
+  $("knowledge-library").ontoggle = () => {
+    if ($("knowledge-library").open) readKnowledgeLibrary()
+      .catch(error => { $("knowledge-progress").textContent = error.message; });
+  };
+  $("rebuild-knowledge").onclick = () => changeKnowledgeLibrary("/api/knowledge/rebuild", "POST", $("rebuild-knowledge"));
+  $("knowledge-search").onsubmit = async event => {
+    event.preventDefault();
+    const hits = $("knowledge-hits");
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    const params = new URLSearchParams(Array.from(new FormData(form)).filter(([, value]) => value.trim()));
+    $("evidence-claim").hidden = true;
+    setSubmitting(button, true);
+    try {
+      const result = await api("/api/knowledge/search?" + params);
+      if (result.hits.length) {
+        hits.replaceChildren(sourceList(result.hits, [], true));
+        showEvidenceDifferences(hits, result.comparisons);
+      } else hits.textContent = "没有符合条件的资料";
+      const measured = result.hits.filter(hit => hit.material_fields?.value);
+      $("claim-evidence").replaceChildren(...measured.map(hit => new Option(hit.title, hit.id)));
+      $("claim-result").textContent = "";
+      $("evidence-claim").hidden = !measured.length;
+    } catch (error) {
+      hits.textContent = error.message;
+    } finally { setSubmitting(button, false); }
+  };
+  $("evidence-claim").onsubmit = async event => {
+    event.preventDefault();
+    const target = $("claim-result");
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    const payload = Object.fromEntries(new FormData(form));
+    if (!payload.reference_state.trim()) delete payload.reference_state;
+    setSubmitting(button, true);
+    try {
+      const check = await api("/api/knowledge/verify", "POST", payload);
+      const labels = {verified: "与引用数值一致", no_reported_value: "来源无可核验数值",
+        reference_required: "需要明确参考态", reference_mismatch: "参考态不一致",
+        unit_mismatch: "单位基准不一致", value_mismatch: "数值不一致", unsupported_precision: "有效数字超过来源精度"};
+      target.textContent = labels[check.status];
+    } catch (error) {
+      target.textContent = error.message;
+    } finally { setSubmitting(button, false); }
+  };
+  const pageParameters = new URLSearchParams(location.search);
+  api("/api/preferences").then(saved => {
+    if (!$("message").value && !pageParameters.has("run") && !pageParameters.has("source") &&
+        $("backend").value === initialPreferences.backend && $("profile").value === initialPreferences.profile &&
+        $("approval").checked === initialPreferences.require_approval) applyPreferences(saved);
+    if (Object.keys(saved).length) {
+      const backend = saved.backend === "ase" ? "ASE / EMT" : saved.backend === "mock" ? "模拟" : null;
+      const profile = saved.profile === "verified" ? "证据核验" : saved.profile === "standard" ? "标准" : null;
+      const approval = saved.require_approval ? "普通计算需确认" : null;
+      $("preferences-status").textContent = [backend, profile, approval].filter(Boolean).join(" · ");
+    }
+  }).catch(error => { $("preferences-status").textContent = error.message; });
+  let conversationLoad = 0;
+  async function loadConversation() {
+    const version = ++conversationLoad;
+    const params = new URLSearchParams({q: $("history-query").value, favorites_only: $("history-favorites").checked});
+    const status = $("conversation-status");
+    try {
+      const data = await api(conversationUrl + "?" + params);
+      if (version !== conversationLoad) return;
+      const source = $("conversation-source");
+      source.replaceChildren();
+      $("clear-source").hidden = !data.source_task_id;
+      if (data.source_task_id) {
+        const link = document.createElement("a");
+        link.href = "/?experiment=" + data.source_task_id;
+        link.textContent = "当前结构 · " + data.source_task_id.slice(0, 8);
+        source.append(link);
+      }
+      $("conversation-runs").replaceChildren(...data.runs.map(run => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "/agent?run=" + run.run_id;
+        link.textContent = run.message;
+        const favorite = document.createElement("button");
+        favorite.type = "button";
+        favorite.textContent = run.favorite ? "★" : "☆";
+        favorite.setAttribute("aria-label", "收藏 " + run.message);
+        favorite.setAttribute("aria-pressed", run.favorite);
+        favorite.onclick = async () => {
+          favorite.disabled = true;
+          try {
+            await api(conversationUrl + "/runs/" + run.run_id + "/favorite", "PUT", {favorite: !run.favorite});
+            if (run.favorite && $("history-favorites").checked) await loadConversation();
+            else {
+              run.favorite = !run.favorite;
+              favorite.textContent = run.favorite ? "★" : "☆";
+              favorite.setAttribute("aria-pressed", run.favorite);
+            }
+          } catch (error) {
+            status.textContent = error.message;
+          } finally { favorite.disabled = false; }
+        };
+        item.append(link, " ", favorite);
+        return item;
+      }));
+      status.textContent = data.runs.length ? "" : "没有符合条件的会话记录";
+    } catch (error) {
+      if (version === conversationLoad) status.textContent = error.message;
+    }
+  }
+  $("conversation-search").onsubmit = event => { event.preventDefault(); loadConversation(); };
+  $("history-query").onsearch = loadConversation;
+  $("history-favorites").onchange = loadConversation;
+  $("new-conversation").onclick = () => {
+    sessionStorage.removeItem("materials-conversation");
+    location.assign("/agent");
+  };
+  $("clear-source").onclick = async () => {
+    try {
+      await api(conversationUrl + "/source", "PUT", {task_id: null});
+      await loadConversation();
+    } catch (error) {
+      $("conversation-source").textContent = error.message;
+    }
+  };
+  loadConversation();
+  let sourceTaskId = pageParameters.get("source");
+  function clearDraftSource() {
+    sourceTaskId = null;
+    $("draft-source").hidden = true;
+    const url = new URL(location.href);
+    url.searchParams.delete("source");
+    history.replaceState(null, "", url);
+  }
+  $("detach-draft-source").onclick = clearDraftSource;
+  if (/^[a-f0-9]{32}$/.test(sourceTaskId || "")) {
+    $("message").value = "用最终结构计算单点能量";
+    $("backend").value = "ase";
+    updateBackend();
+    $("draft-source").hidden = false;
+    const selected = sourceTaskId;
+    const card = $("draft-source-card");
+    card.textContent = "正在读取来源结构…";
+    api("/api/tasks/" + selected + "/structure-summary").then(source => {
+      if (sourceTaskId === selected) card.replaceChildren(structureCard(source));
+    }).catch(error => {
+      if (sourceTaskId === selected) card.textContent = error.message;
+    });
+  } else {
+    sourceTaskId = null;
+  }
+  let researchDraft = null;
+  let researchVersion = 0;
+  let researchSubmission = null;
+  let renderedResearchPlan = "";
+  let currentResearchPlan = null;
+  let approvedResearchBudget = null;
+  let researchBudgetTimer;
+  let researchAdditionsQuote = null;
+  const researchBase = "/api/research-plans";
+  const researchLabels = {
+    search: "检索资料", structure: "读取来源结构", compare: "比较能量", report: "生成报告",
+    energy: "单点能量", relaxation: "几何优化", eos: "体积扫描",
+  };
+  const researchStates = {
+    draft: "待批准", pending: "等待依赖", running: "执行中", completed: "已完成", failed: "失败", blocked: "上游失败",
+    needs_input: "等待处理", paused: "已暂停", skipped: "已跳过",
+  };
+  function researchBudgetText(budget, running = false) {
+    const calculations = running
+      ? "计算 " + budget.submitted_calculations + "/" + budget.calculation_limit + " 项"
+      : "计算 " + budget.calculation_limit + " 项";
+    return [
+      "候选 " + budget.candidates + " 个", calculations, "模型调用上限 " + budget.model_calls_limit,
+      budget.scan_points ? "扫描 " + budget.scan_points + " 点" : null,
+      budget.optimization_steps_limit ? "优化最多 " + budget.optimization_steps_limit + " 步" : null,
+      "批次占用最多 " + Math.min(budget.worker_slots, budget.local_worker_slots ?? budget.worker_slots) + " 个本地 CPU 槽",
+      "计算器累计时限 " + budget.calculator_seconds_limit + " 秒（含重试）",
+    ].filter(Boolean).join(" · ");
+  }
+  function clearAdditionsQuote() {
+    researchAdditionsQuote = null;
+    $("research-additions-approve").disabled = true;
+    $("research-additions-budget").textContent = "";
+  }
+  function changedResearchRecord(record) {
+    watchResearchPlan(record.plan_id, ++researchVersion, record);
+  }
+  async function sendResearchControl(record, payload, button) {
+    const version = researchVersion;
+    $("research-plan-control-error").textContent = "";
+    setSubmitting(button, true);
+    try {
+      const updated = await api(researchBase + "/" + record.plan_id + "/control", "POST", payload);
+      if (version === researchVersion) changedResearchRecord(updated);
+    } catch (error) {
+      if (version === researchVersion) $("research-plan-control-error").textContent = error.message;
+    } finally {
+      setSubmitting(button, false);
+    }
+  }
+  function researchExperimentLink(taskId, label) {
+    const link = document.createElement("a");
+    link.href = "/?experiment=" + taskId;
+    link.textContent = label;
+    return link;
+  }
+  function reviewControls(record, step, observation) {
+    const form = document.createElement("form");
+    const actions = {
+      continue_relaxation: "批准再优化 " + observation.additional_steps + " 步",
+      use_last_structure: "使用未收敛的末步结构", retry_backend: "修复后重试一次",
+      retry_failed: "批准只重试此项（增加 1 次计算）",
+      replace_structure: "使用替代结构", stop: "停止此步骤",
+    };
+    const source = document.createElement("input");
+    source.setAttribute("aria-label", "替代结构任务 ID");
+    source.placeholder = "来源任务 ID";
+    if (observation.actions.includes("replace_structure")) form.append(source);
+    for (const action of observation.actions) {
+      const button = document.createElement("button");
+      button.type = "submit";
+      button.value = action;
+      button.textContent = actions[action];
+      form.append(button);
+    }
+    const error = document.createElement("p");
+    error.className = "error small";
+    error.setAttribute("role", "alert");
+    form.append(error);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const button = event.submitter;
+      const version = researchVersion;
+      if (!button) return;
+      const payload = {action: button.value, attempt: observation.attempt};
+      if (button.value === "replace_structure") payload.source_task_id = source.value.trim();
+      setSubmitting(button, true);
+      try {
+        const updated = await api(researchBase + "/" + record.plan_id + "/steps/" + step.id + "/review", "POST", payload);
+        if (version === researchVersion) watchResearchPlan(record.plan_id, ++researchVersion, updated);
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally {
+        setSubmitting(button, false);
+      }
+    };
+    return form;
+  }
+  function showResearchSteps(record) {
+    const draft = record.status === "draft";
+    if (!draft && currentResearchPlan?.plan_id !== record.plan_id) {
+      clearAdditionsQuote();
+      $("research-additions-steps").value = "";
+      $("research-additions").open = false;
+    }
+    currentResearchPlan = draft ? null : record;
+    $("save-plan-template").hidden = draft;
+    $("replace-template-plan").hidden = draft;
+    const origin = record.plan.template;
+    const originLink = $("research-template-source");
+    originLink.hidden = !origin;
+    if (origin) {
+      originLink.href = "/api/plan-templates/" + origin.id + "/versions/" + origin.version;
+      originLink.textContent = "查看模板 v" + origin.version;
+    }
+    $("research-plan-status").textContent = researchStates[record.status];
+    const pause = $("research-plan-pause");
+    pause.hidden = !["running", "needs_input", "paused"].includes(record.status);
+    pause.textContent = record.status === "paused" ? "恢复计划" : "暂停计划";
+    $("research-additions").hidden = draft || record.plan.steps.length >= record.budget.step_limit;
+    if (record.budget) $("research-plan-budget").textContent = researchBudgetText(record.budget, true);
+    $("research-plan-progress").replaceChildren(...record.plan.steps.map(step => {
+      const state = record.steps[step.id];
+      const row = document.createElement("li");
+      row.textContent = researchLabels[step.calculation ?? step.kind] + " · " + step.id + " · " + researchStates[state.status];
+      if (state.error && !state.observation?.actions?.length) row.append(" · " + state.error);
+      if (state.verification?.status === "verified") {
+        const checked = state.verification.numeric_claims.length + state.verification.quotations.length;
+        row.append(checked ? " · 已核验 " + checked + " 条结论与引用" : " · 实验结果已核验");
+      } else if (state.verification?.issues?.length) {
+        const issues = document.createElement("ul");
+        const labels = {missing_result: "结果字段不存在", unit_mismatch: "单位不一致", value_mismatch: "数值与结果不一致",
+                        unknown_evidence: "证据未在资料中找到", excerpt_mismatch: "摘录与原文不一致"};
+        for (const issue of state.verification.issues) {
+          const detail = document.createElement("li");
+          detail.textContent = labels[issue.code] || issue.code;
+          if (issue.task_id) detail.append(" · ", researchExperimentLink(issue.task_id, issue.task_id.slice(0, 8)));
+          if (issue.field) detail.append(" · " + issue.dataset + "[" + issue.point + "]." + issue.field);
+          if (issue.expected_value != null) {
+            detail.append(" · 结果 " + issue.expected_value + " " + issue.expected_unit
+              + " · 结论 " + issue.claimed_value + " " + issue.claimed_unit);
+          }
+          if (issue.evidence_id) detail.append(" · " + issue.evidence_id);
+          issues.append(detail);
+        }
+        row.append(issues);
+      }
+      if (state.delta_ev_per_atom != null) row.append(" · ΔE " + state.delta_ev_per_atom.toPrecision(6) + " eV/atom");
+      if (state.task_id) row.append(" · ", researchExperimentLink(state.task_id, "查看实验"));
+      for (const review of state.reviews ?? []) {
+        if (review.task_id && review.task_id !== state.task_id) row.append(" · ", researchExperimentLink(review.task_id, "查看原实验"));
+        if (review.action === "use_last_structure") row.append(" · 按未收敛末步继续");
+      }
+      const observation = state.observation;
+      if (observation?.actions?.length && ["needs_input", "failed"].includes(state.status)) {
+        const detail = document.createElement("p");
+        detail.textContent = observation.message;
+        if (observation.residual_ev_per_angstrom != null) {
+          detail.append(" · 残余力 " + observation.residual_ev_per_angstrom.toPrecision(6)
+            + " eV/Å · 阈值 " + observation.threshold_ev_per_angstrom + " eV/Å");
+        }
+        row.append(detail, reviewControls(record, step, observation));
+      }
+      if (step.kind === "report" && state.status === "completed") {
+        const link = document.createElement("a");
+        link.href = researchBase + "/" + record.plan_id + "/reports/" + step.id + ".md";
+        link.textContent = "下载研究报告";
+        row.append(" · ", link);
+      }
+      if (["pending", "needs_input"].includes(state.status)) {
+        const skip = document.createElement("button");
+        skip.type = "button";
+        skip.textContent = "跳过 " + step.id;
+        skip.onclick = () => sendResearchControl(record, {action: "skip", step_id: step.id}, skip);
+        row.append(" ", skip);
+      }
+      return row;
+    }));
+  }
+  async function watchResearchPlan(id, version, record = null) {
+    try {
+      const reading = record ?? await api(researchBase + "/" + id);
+      if (version !== researchVersion) return;
+      const fingerprint = JSON.stringify(reading);
+      if (renderedResearchPlan !== fingerprint) {
+        showResearchSteps(reading);
+        renderedResearchPlan = fingerprint;
+      }
+      if (reading.status === "running") setTimeout(() => {
+        if (version === researchVersion) watchResearchPlan(id, version);
+      }, 500);
+    } catch (error) {
+      if (version === researchVersion) $("research-plan-status").textContent = error.message;
+    }
+  }
+  $("research-plan-pause").onclick = event => {
+    const record = currentResearchPlan;
+    if (record) sendResearchControl(record, {action: record.status === "paused" ? "resume" : "pause"}, event.currentTarget);
+  };
+  $("research-additions-steps").oninput = clearAdditionsQuote;
+  $("research-additions-preview").onclick = async event => {
+    const record = currentResearchPlan;
+    const button = event.currentTarget;
+    clearAdditionsQuote();
+    setSubmitting(button, true);
+    try {
+      const text = $("research-additions-steps").value;
+      const additions = {steps: JSON.parse(text)};
+      const quote = await api(researchBase + "/" + record.plan_id + "/additions/preview", "POST", additions);
+      if (record.plan_id !== currentResearchPlan?.plan_id || text !== $("research-additions-steps").value) return;
+      researchAdditionsQuote = {...quote, additions};
+      $("research-additions-budget").textContent = "追加后 · " + researchBudgetText(quote.budget);
+      $("research-additions-approve").disabled = false;
+    } catch (error) {
+      $("research-additions-budget").textContent = error.message;
+    } finally {
+      setSubmitting(button, false);
+    }
+  };
+  $("research-additions-form").onsubmit = async event => {
+    event.preventDefault();
+    const record = currentResearchPlan;
+    const quote = researchAdditionsQuote;
+    const button = $("research-additions-approve");
+    if (!record || !quote) return;
+    setSubmitting(button, true);
+    try {
+      const updated = await api(researchBase + "/" + record.plan_id + "/additions", "POST", {
+        ...quote.additions, base_step_count: quote.base_step_count,
+        calculation_limit: quote.budget.calculation_limit, approved: true,
+      });
+      if (currentResearchPlan?.plan_id !== record.plan_id) return;
+      $("research-additions-steps").value = "";
+      $("research-additions").open = false;
+      changedResearchRecord(updated);
+      clearAdditionsQuote();
+    } catch (error) {
+      clearAdditionsQuote();
+      $("research-additions-budget").textContent = error.message;
+    } finally {
+      setSubmitting(button, false);
+      button.disabled = !researchAdditionsQuote;
+    }
+  };
+  function scheduleBudgetCheck() {
+    clearTimeout(researchBudgetTimer);
+    approvedResearchBudget = null;
+    const button = $("research-plan-form").querySelector("button");
+    const draft = researchDraft;
+    const text = $("research-plan-steps").value;
+    const parallelism = $("research-parallelism").valueAsNumber;
+    const failurePolicy = $("research-failure-policy").value;
+    button.disabled = true;
+    $("research-plan-budget").textContent = "";
+    researchBudgetTimer = setTimeout(async () => {
+      if (draft !== researchDraft || !draft) return;
+      const stillEditing = () => draft === researchDraft && $("research-plan-steps").value === text
+        && Object.is($("research-parallelism").valueAsNumber, parallelism)
+        && $("research-failure-policy").value === failurePolicy;
+      try {
+        const plan = {...draft, steps: JSON.parse(text), parallelism, failure_policy: failurePolicy};
+        const budget = await api(researchBase + "/budget", "POST", plan);
+        if (!stillEditing()) return;
+        approvedResearchBudget = {plan, budget};
+        $("research-plan-budget").textContent = researchBudgetText(budget);
+        button.disabled = false;
+      } catch (error) {
+        if (stillEditing()) $("research-plan-budget").textContent = error.message;
+      }
+    }, 180);
+  }
+  $("research-plan-steps").oninput = scheduleBudgetCheck;
+  $("research-parallelism").oninput = scheduleBudgetCheck;
+  $("research-failure-policy").onchange = scheduleBudgetCheck;
+  function showResearchDraft(plan) {
+    researchDraft = plan;
+    $("research-plan-panel").hidden = false;
+    $("research-plan-steps").value = JSON.stringify(plan.steps, null, 2);
+    $("research-parallelism").value = plan.parallelism;
+    $("research-failure-policy").value = plan.failure_policy;
+    $("research-plan-form").hidden = false;
+    showResearchSteps({status: "draft", plan,
+      steps: Object.fromEntries(plan.steps.map(step => [step.id, {status: "draft"}])),
+    });
+    scheduleBudgetCheck();
+  }
+  const templateBase = "/api/plan-templates";
+  let templateList = [];
+  const templateStatus = $("template-status");
+  async function readTemplate(version) {
+    const select = $("template-id"), versionSelect = $("template-version");
+    const template = templateList.find(item => item.id === select.value);
+    versionSelect.replaceChildren();
+    if (!template) {
+      $("template-parameters").value = "";
+      return;
+    }
+    versionSelect.replaceChildren(...Array.from({length: template.version}, (_, index) =>
+      new Option("v" + (template.version - index), template.version - index)));
+    versionSelect.value = version ?? template.version;
+    const chosenVersion = versionSelect.value;
+    const details = await api(templateBase + "/" + template.id + "/versions/" + chosenVersion);
+    if (select.value !== template.id || versionSelect.value !== chosenVersion) return;
+    $("template-name").value = details.name;
+    $("template-parameters").value = JSON.stringify(details.parameters, null, 2);
+  }
+  async function listTemplates(selected, version) {
+    templateList = (await api(templateBase)).templates;
+    $("template-id").replaceChildren(...templateList.map(item => new Option(item.name, item.id)));
+    if (selected) $("template-id").value = selected;
+    await readTemplate(version);
+  }
+  $("templates").ontoggle = () => {
+    if ($("templates").open) listTemplates($("template-id").value, $("template-version").value || undefined)
+      .catch(error => { templateStatus.textContent = error.message; });
+  };
+  $("template-id").onchange = () => readTemplate().catch(error => { templateStatus.textContent = error.message; });
+  $("template-version").onchange = () => readTemplate($("template-version").value)
+    .catch(error => { templateStatus.textContent = error.message; });
+  for (const button of document.querySelectorAll("[data-template-action]")) button.onclick = async () => {
+    const action = button.dataset.templateAction;
+    const template = templateList.find(item => item.id === $("template-id").value);
+    const version = Number($("template-version").value);
+    const name = $("template-name").value.trim();
+    setSubmitting(button, true);
+    templateStatus.textContent = "";
+    try {
+      let saved;
+      if (action === "save") {
+        if (!currentResearchPlan) return;
+        saved = await api(templateBase, "POST", {plan_id: currentResearchPlan.plan_id, name});
+      } else {
+        if (!template) throw new Error("请先选择模板。");
+        const versions = templateBase + "/" + template.id + "/versions";
+        if (action === "preview") {
+          const parameters = JSON.parse($("template-parameters").value);
+          const result = await api(versions + "/" + version + "/preview", "POST",
+            {...parameters, conversation_id: conversationId});
+          researchVersion++;
+          renderedResearchPlan = "";
+          showResearchDraft(result.plan);
+          const materials = Object.values(result.sources).map(source => source.formula);
+          templateStatus.textContent = "模板草案 v" + version + " · " + materials.join("、");
+          return;
+        }
+        if (action === "copy") saved = await api(versions + "/" + version + "/copy", "POST", {name});
+        else {
+          if (action === "revise" && version !== template.version) throw new Error("请选择最新版本后修改。");
+          const settings = action === "restore" ? {restore_version: version}
+            : action === "replace" ? {plan_id: currentResearchPlan?.plan_id, name}
+            : {...JSON.parse($("template-parameters").value), name};
+          saved = await api(versions, "POST", {...settings, expected_version: template.version});
+        }
+      }
+      await listTemplates(saved.id, saved.version);
+      templateStatus.textContent = "已保存 v" + saved.version;
+    } catch (error) {
+      templateStatus.textContent = error.message;
+    } finally {
+      setSubmitting(button, false);
+    }
+  };
+  $("preview-research-plan").onclick = async () => {
+    if (!$("request").reportValidity()) return;
+    const button = $("preview-research-plan");
+    setSubmitting(button, true);
+    researchVersion++;
+    researchDraft = null;
+    renderedResearchPlan = "";
+    currentResearchPlan = null;
+    $("research-plan-budget").textContent = "";
+    $("research-plan-control-error").textContent = "";
+    $("research-plan-pause").hidden = true;
+    $("research-additions").hidden = true;
+    $("research-plan-panel").hidden = false;
+    $("research-plan-form").hidden = true;
+    $("research-plan-status").textContent = "";
+    $("research-plan-progress").replaceChildren();
+    try {
+      const draft = await api(researchBase + "/preview", "POST", {
+        message: $("message").value.trim(), conversation_id: conversationId, source_task_id: sourceTaskId,
+      });
+      showResearchDraft(draft);
+    } catch (error) {
+      $("research-plan-status").textContent = error.message;
+    } finally {
+      setSubmitting(button, false);
+    }
+  };
+  $("research-plan-form").onsubmit = async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button");
+    const estimate = approvedResearchBudget;
+    if (!estimate) return;
+    setSubmitting(button, true);
+    $("research-plan-status").textContent = "";
+    try {
+      const {plan, budget} = estimate;
+      const fingerprint = JSON.stringify(plan);
+      if (researchSubmission?.fingerprint !== fingerprint) researchSubmission = {fingerprint, key: crypto.randomUUID()};
+      const record = await api(researchBase, "POST", {
+        plan, approved: true, calculation_limit: budget.calculation_limit,
+      }, researchSubmission.key);
+      const url = new URL(location.href);
+      url.searchParams.delete("run");
+      url.searchParams.delete("source");
+      url.searchParams.set("plan", record.plan_id);
+      history.replaceState(null, "", url);
+      $("research-plan-form").hidden = true;
+      watchResearchPlan(record.plan_id, ++researchVersion, record);
+    } catch (error) {
+      $("research-plan-status").textContent = error.message;
+    } finally {
+      setSubmitting(button, false);
+    }
+  };
+  const researchId = pageParameters.get("plan");
+  if (/^[a-f0-9]{32}$/.test(researchId ?? "")) {
+    $("research-plan-panel").hidden = false;
+    $("research-plan-form").hidden = true;
+    watchResearchPlan(researchId, ++researchVersion);
+  }
   document.querySelectorAll("[data-example]").forEach(button => {
     button.onclick = () => {
       $("backend").value = button.dataset.backend || "mock";
       updateBackend();
       $("message").value = button.dataset.example;
+      if (sourceTaskId) clearDraftSource();
       $("message").focus();
     };
   });
@@ -541,8 +1509,10 @@
     event.preventDefault();
     const body = {
       message: $("message").value.trim(), scenario: $("scenario").value,
-      require_approval: $("approval").checked, backend: $("backend").value,
+      require_approval: Boolean(sourceTaskId) || $("approval").checked, backend: $("backend").value,
       profile: $("profile").value,
+      conversation_id: conversationId,
+      source_task_id: sourceTaskId,
     };
     if (!body.message) return;
     setSubmitting($("submit"), true);
@@ -551,7 +1521,9 @@
     if (retry?.fingerprint !== fingerprint) retry = {fingerprint, key: crypto.randomUUID()};
     try {
       const run = await api("/api/runs", "POST", body, retry.key);
+      clearDraftSource();
       present(run);
+      loadConversation();
       if (run.status === "needs_input") $("fields").querySelector("select")?.focus();
       retry = null;
     } catch (error) {
@@ -571,10 +1543,52 @@
       $("resume-error").textContent = error.message;
     } finally { setSubmitting(button, false); }
   };
+  $("revision-form").onsubmit = async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector("button");
+    const oldRun = displayedRun;
+    setSubmitting(button, true);
+    $("revision-status").textContent = "";
+    try {
+      const backend = $("revision-backend").value;
+      const changes = {message: $("revision-message").value.trim(), backend, profile: $("revision-profile").value,
+        potential: $("revision-potential").value};
+      if (backend === "ase") changes.scenario = "normal";
+      const revised = await api("/api/runs/" + oldRun + "/revise", "POST", changes);
+      if (displayedRun !== oldRun) return;
+      present(revised);
+      loadConversation();
+    } catch (error) {
+      if (displayedRun === oldRun) $("revision-status").textContent = error.message;
+    } finally {
+      setSubmitting(button, false);
+    }
+  };
+  $("feedback-form").onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    $("feedback-error").textContent = "";
+    const runId = displayedRun;
+    setSubmitting(button, true);
+    try {
+      const feedback = await api("/api/runs/" + runId + "/feedback", "POST", Object.fromEntries(new FormData(form)));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(feedback, null, 2) + "\n"],
+        {type: "application/json"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = feedback.case + ".json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (runId === displayedRun) $("feedback-error").textContent = error.message;
+    } finally { setSubmitting(button, false); }
+  };
   const existingRun = new URL(location.href).searchParams.get("run");
   if (existingRun && /^[a-f0-9]{32}$/.test(existingRun)) {
     api("/api/runs/" + existingRun).then(present).catch(error => { $("message-error").textContent = error.message; });
   }
 </script>
+<script type="module" src="/assets/project-session.js"></script>
 </body>
 </html>

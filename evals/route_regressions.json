@@ -1,0 +1,33 @@
+[
+  {
+    "version": 1,
+    "case": "negated_calculation_wuxu",
+    "request": {
+      "message": "无需计算铝的能量",
+      "scenario": "normal",
+      "require_approval": true,
+      "backend": "mock",
+      "profile": "standard",
+      "source_task_id": null,
+      "potential": "emt"
+    },
+    "feedback": {
+      "expected_action": "no_action",
+      "correction": "“无需计算”表示不执行任务。"
+    },
+    "recorded": {
+      "plan": {
+        "action": "calculate",
+        "parameters": {
+          "material": "aluminum",
+          "calculation": "energy"
+        }
+      },
+      "plan_sha256": "33063aa58feceb7e0ea63958f1c7a38123da229c7c437b9e601d4e903fd8ec36",
+      "revision_of": null,
+      "router_sha256": "767c58875b1f8006729d56bb34d9868a83f956cc7e4276fd39620c136bcf2351",
+      "tool_contract_sha256": "a53ffb8f0db11e26099aead1056df87b2a3cb8056cb63e4d9576b9adddadef8f",
+      "prompt_versions": []
+    }
+  }
+]

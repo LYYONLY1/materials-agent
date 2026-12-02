@@ -1,14 +1,75 @@
 name: Tests
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
 
 jobs:
   pytest:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
+      - name: Record the tested commit
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          git rev-parse HEAD > artifacts/commit.txt
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked --python 3.12
-      - run: uv run --locked pytest -q
+      - run: uv run --locked pytest -q --junitxml=artifacts/pytest.xml
+      - name: Run fixed Agent dialogues offline
+        run: uv run --locked python -m materials_agent.evaluation --agent --out artifacts/agent-evaluation.json
+      - name: Check numerical regression fixtures
+        run: uv run --locked python -m materials_agent.evaluation --science --baseline evals/scientific_baseline.json --out artifacts/scientific-evaluation.json
+      - name: Install Chromium and system libraries
+        if: runner.os == 'Linux'
+        run: uv run --locked --with playwright==1.57.0 python -m playwright install --with-deps chromium
+      - name: Install Chromium
+        if: runner.os == 'Windows'
+        run: uv run --locked --with playwright==1.57.0 python -m playwright install chromium
+      - name: Run the browser demo offline
+        run: uv run --locked --with playwright==1.57.0 python -m materials_agent.browser_demo --output artifacts/copper
+      - name: Run a copper calculation in the container
+        if: runner.os == 'Linux'
+        run: |
+          docker build -t materials-agent-smoke .
+          docker run --detach --rm --name materials-agent-smoke --publish 127.0.0.1:18000:8000 materials-agent-smoke
+          trap 'docker stop materials-agent-smoke' EXIT
+          curl --fail --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:18000/api/health
+          uv run --locked python - <<'PY'
+          import csv
+          import json
+          from io import StringIO
+          from math import isclose
+          from pathlib import Path
+
+          from materials_agent.client import MaterialsClient
+
+          with MaterialsClient("http://127.0.0.1:18000") as client:
+              task_id = client.request("POST", "/api/experiments", json={
+                  "xyz": "4\nCu FCC\nCu 0 0 0\nCu 0 1.805 1.805\nCu 1.805 0 1.805\nCu 1.805 1.805 0\n",
+                  "cell": 3.61, "calculation": "energy", "potential": "emt", "approved": True,
+              }).json()["task_id"]
+              task = client.wait(task_id)
+              assert task["status"] == "succeeded", task
+              report = client.report(task_id, "csv")
+          energy = task["result"]["energy_ev"]
+          assert isclose(energy, -0.022726045434316333, rel_tol=0, abs_tol=1e-8), energy
+          row, = (row for row in csv.DictReader(StringIO(report))
+                  if row["dataset"] == "summary" and row["field"] == "energy_ev")
+          assert row["task_id"] == task_id and row["unit"] == "eV"
+          assert isclose(float(row["value"]), energy, rel_tol=0, abs_tol=1e-12), row
+          Path("artifacts/container-copper.json").write_text(json.dumps(task, indent=2), encoding="utf-8")
+          Path("artifacts/container-copper.csv").write_text(report, encoding="utf-8", newline="")
+          PY
+      - name: Save reports and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-${{ runner.os }}
+          path: artifacts/

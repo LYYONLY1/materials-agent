@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/lab.css">
   <script defer src="/assets/vendor/3Dmol-min.js"></script>
   <script type="module" src="/assets/lab.js"></script>
+  <script type="module" src="/assets/project-session.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -17,6 +18,7 @@
     </nav>
   </header>
   <main>
+    <p id="project-session" class="note" hidden></p>
     <div class="intro">
       <div><h1>结构实验室</h1><p>导入周期金属结构，比较计算前后的原子位置、势能和受力。</p></div>
       <span class="engine">ASE / EMT</span>
@@ -27,28 +29,98 @@
         <label for="preset">结构样例</label>
         <select id="preset"><option value="cu">铜 · 面心立方</option><option value="al">铝 · 面心立方</option><option value="ni">镍 · 面心立方</option><option value="custom">自定义 XYZ</option></select>
         <form id="experiment">
-          <div class="input-title"><label for="xyz">结构坐标</label><button id="import" class="text-action" type="button">导入 XYZ</button></div>
-          <input id="file" type="file" accept=".xyz,text/plain" hidden>
+          <div class="input-title"><label for="xyz">结构文件内容</label><button id="import" class="text-action" type="button">导入结构</button></div>
+          <input id="file" type="file" accept=".xyz,.extxyz,.cif,.vasp,.poscar,text/plain" hidden>
           <textarea id="xyz" spellcheck="false" maxlength="16000" required aria-describedby="format"></textarea>
-          <p id="format" class="note">单帧 XYZ，最多 128 个原子。支持 Al、Ni、Cu、Pd、Ag、Pt、Au。</p>
+          <p id="format" class="note">支持单帧 XYZ、extxyz、CIF 和 POSCAR，最多 128 个原子。支持 Al、Ni、Cu、Pd、Ag、Pt、Au。</p>
           <div class="fields">
-            <div><label for="cell">立方晶胞边长（Å）</label><input id="cell" type="number" required step="any" min="2.5" max="35"></div>
-            <div><label for="calculation">计算类型</label><select id="calculation"><option value="relaxation">几何优化</option><option value="energy">单点能量</option></select></div>
+            <div><label for="structure-format">输入格式</label><select id="structure-format"><option value="xyz">XYZ / 自动识别 extxyz</option><option value="extxyz">extxyz</option><option value="cif">CIF</option><option value="poscar">POSCAR</option></select></div>
+            <div id="occupancy-field" hidden><label for="occupancy">CIF 部分占位</label><select id="occupancy"><option value="reject">要求全占位</option><option value="dominant">按最高占位元素填满位点</option></select></div>
+            <div id="cell-field"><label for="cell">普通 XYZ 晶胞边长（Å）</label><input id="cell" type="number" step="any" min="2.5" max="35"></div>
+            <div><label for="calculation">计算类型</label><select id="calculation"><option value="relaxation">几何优化</option><option value="energy">单点能量</option><option value="eos">体积扫描与状态方程</option><option value="md">短程分子动力学</option><option value="elastic">弹性张量</option><option value="vibrations">谐振模式</option></select></div>
+            <div><label for="potential">势函数</label><select id="potential"><option value="emt">EMT</option><option value="morse">Morse（纯铜）</option><option value="mace">MACE（本地模型）</option></select></div>
+          </div>
+          <p id="scan-note" class="note" hidden>以输入体积为中心，在 ±8% 范围计算 9 个单点。各点保持原子的分数坐标。</p>
+          <div id="executor-settings" hidden>
+            <label for="executor">执行位置</label>
+            <select id="executor"><option value="local">本机</option></select>
+            <div id="executor-resources" class="fields" hidden>
+              <div><label for="remote-cpus">线程数</label><input id="remote-cpus" type="number" min="1" max="32" value="1" disabled required></div>
+              <div><label for="remote-memory">内存（MiB）</label><input id="remote-memory" type="number" min="256" max="64000" value="2048" disabled required></div>
+              <div><label for="remote-minutes">最长执行（分钟）</label><input id="remote-minutes" type="number" min="1" max="180" value="5" disabled required></div>
+            </div>
+          </div>
+          <details>
+            <summary>结构变换</summary>
+            <label for="transform-kind">操作</label>
+            <select id="transform-kind">
+              <option value="supercell">扩建超胞</option>
+              <option value="strain">沿晶格矢量施加应变</option>
+              <option value="substitute">替换原子</option>
+              <option value="vacancy">移除原子</option>
+              <option value="surface">切出晶面</option>
+              <option value="adsorbate">放置吸附原子</option>
+            </select>
+            <div id="transform-fields" class="fields"></div>
+            <button id="add-transform" class="quiet" type="button">添加变换</button>
+            <button id="undo-transform" class="quiet" type="button" hidden>撤销最后一步</button>
+            <ol id="transform-chain" aria-label="实验结构变换顺序"></ol>
+          </details>
+          <details id="optimization-settings">
+            <summary>优化参数</summary>
+            <div class="fields">
+              <div><label for="optimizer">优化器</label><select id="optimizer"><option>BFGS</option><option>FIRE</option></select></div>
+              <div><label for="max-steps">最大步数</label><input id="max-steps" type="number" min="1" max="100" value="60"></div>
+              <div><label for="fmax">收敛阈值（eV/Å）</label><input id="fmax" type="number" min="0.001" max="1" step="any" value="0.03"></div>
+              <div><label for="fixed-atoms">固定原子索引（从 0 开始）</label><input id="fixed-atoms" type="text" pattern="\s*[0-9]+(\s*,\s*[0-9]+)*\s*"></div>
+            </div>
+            <label class="consent"><input id="relax-cell" type="checkbox" aria-describedby="relax-cell-note"> 弛豫晶胞边长并保持立方形状</label>
+            <p id="relax-cell-note" class="note">晶胞弛豫时所有原子都可移动。</p>
+          </details>
+          <fieldset id="dynamics-settings" hidden disabled>
+            <legend>动力学参数</legend>
+            <div class="fields">
+              <div><label for="md-ensemble">系综</label><select id="md-ensemble"><option value="nve">NVE · Velocity Verlet</option><option value="nvt">NVT · Langevin</option></select></div>
+              <div><label for="md-temperature">温度（K）</label><input id="md-temperature" type="number" min="1" max="1500" value="300" required></div>
+              <div><label for="md-timestep">步长（fs）</label><input id="md-timestep" type="number" min="0.1" max="2" step="any" value="1" required></div>
+              <div><label for="md-steps">步数</label><input id="md-steps" type="number" min="1" max="200" value="50" required></div>
+              <div><label for="md-seed">随机种子</label><input id="md-seed" type="number" min="0" max="4294967295" value="42" required></div>
+            </div>
+          </fieldset>
+          <div id="property-settings" hidden>
+            <label id="amplitude-label" for="property-amplitude">扰动幅度</label>
+            <input id="property-amplitude" type="number" min="0.001" max="0.03" step="any" disabled required>
+            <p class="note">先用所选幅度计算，再用一半幅度复算。</p>
           </div>
           <label class="consent"><input id="approved" type="checkbox" required> 确认将此结构提交本地计算</label>
+          <label class="consent"><input id="reuse-cached" type="checkbox"> 输入和运行环境一致时复用已完成结果</label>
           <button id="submit" class="primary" type="submit">提交实验</button>
           <p id="form-error" class="error" role="alert"></p>
         </form>
+        <details>
+          <summary>导入复现包</summary>
+          <label for="reproduction-file">选择 ZIP 复现包</label>
+          <input id="reproduction-file" type="file" accept=".zip,application/zip">
+          <p id="reproduction-status" class="note" role="status"></p>
+          <textarea id="reproduction-input" readonly rows="8" aria-label="原始计算输入" hidden></textarea>
+        </details>
       </section>
       <section class="card scene" aria-labelledby="scene-heading">
         <div class="card-heading"><div><h2 id="scene-heading">晶体预览</h2><p id="structure-info" class="note" aria-live="polite"></p></div>
           <button id="reset" class="quiet" type="button" disabled>重置视角</button>
         </div>
         <div id="viewer" aria-label="可旋转的三维晶体"></div>
+        <p id="structure-diagnostics" class="note" aria-live="polite"></p>
+        <details id="structure-coordinates" hidden>
+          <summary id="coordinates-toggle">原子坐标（Å）</summary>
+          <pre id="coordinates" tabindex="0"></pre>
+        </details>
+        <p id="overlay-legend" class="note" hidden>蓝色为初始结构，橙色为最终结构。两套坐标按各自晶胞直接叠加。</p>
         <div class="scene-footer">
           <div class="switch" role="group" aria-label="结构阶段">
             <button id="before" type="button" aria-pressed="true">初始结构</button>
             <button id="after" type="button" aria-pressed="false" disabled>计算结果</button>
+            <button id="overlay" type="button" aria-pressed="false" disabled>前后叠加</button>
           </div>
           <p id="viewer-note" class="note">拖动旋转 · 滚动缩放</p>
         </div>
@@ -58,16 +130,127 @@
         <p id="history-empty" class="note">正在读取实验…</p><ol id="history"></ol>
       </section>
       <section class="card results" aria-labelledby="results-heading">
-        <div class="card-heading"><h2 id="results-heading">计算结果</h2><span id="status" role="status" class="status">等待提交</span></div>
+        <div class="card-heading"><h2 id="results-heading">计算结果</h2><span id="status" role="status" class="status" tabindex="-1">等待提交</span></div>
         <p id="result-message" class="note">提交实验后，这里会显示势能、最大受力和优化曲线。</p>
+        <p id="task-progress" class="note" role="status"></p>
+        <p id="task-connection" class="note" role="status"></p>
+        <a id="cache-source" hidden>查看缓存来源</a>
+        <button id="cancel-task" class="quiet" type="button" hidden>取消计算</button>
+        <button id="edit-failed-task" class="quiet" type="button" hidden>修改实验设置</button>
+        <button id="reload-task" class="quiet" type="button" hidden>重新读取任务</button>
+        <details id="remote-execution" hidden><summary>远端作业和日志</summary>
+          <p id="remote-job" class="note" role="status"></p>
+          <pre id="remote-log" tabindex="0"></pre>
+        </details>
+        <details id="report-downloads" hidden>
+          <summary>下载实验报告</summary>
+          <div class="downloads"><a data-report-format="html">HTML</a><a data-report-format="md">Markdown</a>
+            <a data-report-format="csv">数值 CSV</a><a data-report-format="bib">参考资料 BibTeX</a>
+            <a id="reproduction-download" hidden>复现包 ZIP</a></div>
+        </details>
+        <details id="notebook" hidden>
+          <summary>实验谱系与笔记</summary>
+          <div id="notebook-links"></div>
+          <form id="notebook-form">
+            <label for="notebook-tags">标签（逗号分隔）</label><input id="notebook-tags" type="text" maxlength="396">
+            <label for="notebook-notes">实验备注</label><textarea id="notebook-notes" maxlength="6000"></textarea>
+            <label for="notebook-conclusion">研究结论</label><textarea id="notebook-conclusion" maxlength="4000"></textarea>
+            <label for="notebook-comparisons">对照实验（每行一个任务 ID 或实验链接）</label>
+            <textarea id="notebook-comparisons" maxlength="2400"></textarea>
+            <button id="notebook-save" class="quiet" type="submit" disabled>保存笔记</button>
+            <p id="notebook-status" class="note" aria-live="polite"></p>
+          </form>
+        </details>
+        <div id="qe-task-result" aria-live="polite" hidden></div>
         <div id="report" hidden>
           <dl id="metrics" class="metrics"></dl>
-          <figure id="plot-box" hidden><figcaption>优化曲线 · 每一步的最大受力</figcaption><canvas id="plot" width="680" height="200" role="img"></canvas></figure>
+          <details id="analysis-controls" hidden>
+            <summary>曲线与多实验对照</summary>
+            <div class="fields">
+              <div id="analysis-quantity-field"><label for="analysis-quantity">曲线</label><select id="analysis-quantity">
+                <option value="force">受力</option><option value="energy">势能</option>
+              </select></div>
+              <div><label for="analysis-unit">曲线单位</label><select id="analysis-unit"></select></div>
+            </div>
+            <form id="analysis-compare">
+              <label for="analysis-task">添加同类实验（任务 ID）</label>
+              <input id="analysis-task" list="analysis-tasks" required>
+              <datalist id="analysis-tasks"></datalist>
+              <button class="quiet" type="submit">添加对照</button>
+              <p id="analysis-error" class="error" role="alert"></p>
+            </form>
+            <ul id="analysis-sources"></ul>
+            <p id="analysis-compatibility" class="muted" role="status" hidden></p>
+            <button id="analysis-download" class="quiet" type="button">导出对照原始点 CSV</button>
+          </details>
+          <div id="dynamics-charts" hidden><label for="dynamics-chart">轨迹曲线</label><select id="dynamics-chart">
+            <option value="temperature_k">温度</option><option value="total_energy_ev">总能量</option>
+            <option value="msd_angstrom2">均方位移</option><option value="lag_msd">多时间原点均方位移</option><option value="rdf">径向分布函数</option>
+          </select><button id="download-rdf" class="quiet" type="button" hidden>径向分布 CSV</button></div>
+          <figure id="plot-box" hidden><figcaption id="plot-title">优化曲线 · 每一步的最大受力</figcaption><canvas id="plot" width="680" height="200" role="img"></canvas></figure>
+          <form id="diffusion-form" hidden>
+            <div class="fields">
+              <div><label for="diffusion-start">拟合起始滞后（fs）</label><input id="diffusion-start" type="number" min="0" step="any" required></div>
+              <div><label for="diffusion-end">拟合结束滞后（fs）</label><input id="diffusion-end" type="number" min="0" step="any" required></div>
+            </div>
+            <button class="quiet" type="submit">拟合扩散系数</button>
+            <p class="note">短程拟合用于检查线性窗口。定量结果需验证更长轨迹。</p>
+            <p id="diffusion-result" class="note" aria-live="polite"></p>
+          </form>
+          <div id="frame-controls" hidden><label for="frame">查看结构轨迹</label> <input id="frame" type="range" min="0" step="1"> <output id="frame-reading" for="frame"></output> <a id="download-frame">下载该步结构</a></div>
+          <div id="force-controls" hidden>
+            <label class="consent"><input id="force-arrows" type="checkbox"> 显示当前帧原子受力</label>
+            <label for="force-scale">箭头比例（Å 每 eV/Å）</label><input type="range" id="force-scale" min="1" max="50" value="5">
+            <output id="force-scale-reading" for="force-scale">5</output>
+          </div>
           <div class="downloads"><a id="download-in">初始结构</a><a id="download-out">最终结构</a><button id="download-csv" class="quiet" type="button">迭代数据 CSV</button></div>
+          <p><a id="continue-energy">基于此结构继续</a></p>
+          <button id="pin-source" class="quiet" type="button">固定为会话当前结构</button>
+          <p id="pin-status" class="note" role="status"></p>
         </div>
-        <details id="timeline" hidden><summary>执行记录</summary><ol id="events"></ol></details>
+        <details id="timeline" hidden><summary>执行记录</summary><a id="task-trace" target="_blank" rel="noreferrer">任务追踪 JSON</a><ol id="events"></ol></details>
       </section>
     </div>
+    <section class="card" aria-labelledby="relative-heading">
+      <h2 id="relative-heading">相对能量</h2>
+      <form id="relative-form">
+        <label for="relative-kind">计算类型</label>
+        <select id="relative-kind"><option value="adsorption">吸附能</option><option value="vacancy">单空位形成能</option><option value="surface">表面能</option></select>
+        <div id="relative-fields" class="fields"></div>
+        <datalist id="energy-tasks"></datalist>
+        <button class="primary" type="submit">对照参考态计算</button>
+      </form>
+      <div id="relative-result" aria-live="polite"></div>
+    </section>
+    <section class="card" aria-labelledby="espresso-heading">
+      <h2 id="espresso-heading">Quantum ESPRESSO</h2>
+      <details>
+        <summary>从实验设置导出 SCF 输入</summary>
+        <form id="qe-input-form">
+          <label for="qe-pseudo">赝势文件（每行 元素=文件名.UPF）</label>
+          <textarea id="qe-pseudo" rows="3" maxlength="3000" required></textarea>
+          <div class="fields">
+            <div><label for="qe-grid">k 网格</label><input id="qe-grid" type="text" value="4, 4, 4" required></div>
+            <div><label for="qe-wave">波函数截断（Ry）</label><input id="qe-wave" type="number" min="5" max="200" step="any" required></div>
+            <div><label for="qe-rho">电荷密度截断（Ry）</label><input id="qe-rho" type="number" min="5" max="2000" step="any" required></div>
+            <div><label for="qe-smearing">高斯展宽（Ry，可选）</label><input id="qe-smearing" type="number" min="0.000001" max="0.2" step="any"></div>
+            <div><label for="qe-spin">自旋</label><select id="qe-spin"><option value="none">非磁性</option><option value="collinear">共线</option><option value="noncollinear">非共线</option></select></div>
+            <div><label for="qe-magnetization">初始磁化（可选，每行 元素=数值）</label><textarea id="qe-magnetization" rows="2" maxlength="600"></textarea></div>
+          </div>
+          <label class="consent"><input id="qe-soc" type="checkbox"> 启用 SOC，并确认使用全相对论赝势</label>
+          <label class="consent"><input id="qe-approved" type="checkbox"> 确认在本机运行 SCF</label>
+          <button class="quiet" type="submit" value="download">下载 pw.in</button>
+          <button class="primary" type="submit" value="submit">提交本地计算</button>
+          <p id="qe-input-status" class="note" role="status"></p>
+        </form>
+      </details>
+      <form id="qe-output-form">
+        <label for="qe-output-file">读取 pw.x 文本输出</label>
+        <input id="qe-output-file" type="file" accept=".out,.pwo,.txt,text/plain" required>
+        <button class="quiet" type="submit">读取结果</button>
+      </form>
+      <div id="qe-output-result" aria-live="polite"></div>
+    </section>
   </main>
 </body>
 </html>
