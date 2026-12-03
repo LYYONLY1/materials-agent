@@ -24,7 +24,7 @@ jobs:
       - run: uv sync --locked --python 3.12
       - run: uv run --locked pytest -q --junitxml=artifacts/pytest.xml
       - name: Run fixed Agent dialogues offline
-        run: uv run --locked python -m materials_agent.evaluation --agent --out artifacts/agent-evaluation.json
+        run: uv run --locked python -m materials_agent.evaluation --agent --route-cases evals/route_regressions.json --out artifacts/agent-evaluation.json
       - name: Check numerical regression fixtures
         run: uv run --locked python -m materials_agent.evaluation --science --baseline evals/scientific_baseline.json --out artifacts/scientific-evaluation.json
       - name: Install Chromium and system libraries

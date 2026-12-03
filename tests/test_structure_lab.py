@@ -4,17 +4,19 @@ import time
 from contextlib import closing
 from hashlib import sha256
 from io import BytesIO
+from sys import executable
 from zipfile import ZipFile
 
 import pytest
 import numpy as np
 from fastapi.testclient import TestClient
 
-from materials_agent import worker
+from materials_agent import potentials, worker
 from materials_agent.api import create_app, prepare_plan_calculation
 from materials_agent.calculator import fit_volume_scan
 from materials_agent.maintenance import prune_task
 from materials_agent.research_plan import advance_plans
+from materials_agent.reproduction import execution_context, pack_reproduction
 from materials_agent.structures import parse_structure
 from materials_agent.tasks import TaskStore
 from materials_agent.worker import run_claim
@@ -645,9 +647,51 @@ def test_reproduction_bundle_and_opt_in_cache_use_exact_scientific_input(tmp_pat
         assert reading["environment"]["numeric_precision"] == "ASE float64"
         assert reading["environment"]["lock_sha256"] == reading["files"]["uv.lock"]
         assert reading["cache_key"] == original["reproduction"]["cache_key"]
+        checks = {item["field"]: item for item in reading["environment_checks"]}
+        assert checks["lock_sha256"]["status"] == "match"
+        assert checks["packages.ase"]["status"] == "match"
         assert client.get("/api/experiments").json()["experiments"] == []
         bad = client.post("/api/reproductions/preview", content=altered.getvalue())
         assert bad.status_code == 422 and "input.json" in bad.json()["detail"]
+
+
+def test_reproduction_preview_reports_changed_mace_weights(tmp_path, monkeypatch):
+    weights = tmp_path / "weights.model"
+    weights.write_bytes(b"original")
+    monkeypatch.setenv("MATERIALS_MACE_MODEL", str(weights))
+    release = potentials.version
+    monkeypatch.setattr(potentials, "version", lambda name: "test" if name == "mace-torch" else release(name))
+    bundle = pack_reproduction("0" * 32, execution_context({
+        "backend": "ase", "material": "Cu", "calculation": "energy",
+        "structure": {"potential": potentials.potential_settings("mace", ["Cu"], "energy")},
+    }))
+    with TestClient(create_app(tmp_path, start_worker=False)) as client:
+        def weight_check():
+            reply = client.post("/api/reproductions/preview", content=bundle)
+            assert reply.status_code == 200, reply.text
+            return next(item for item in reply.json()["environment_checks"] if item["field"] == "MACE 权重 SHA-256")
+
+        assert weight_check()["status"] == "match"
+        weights.write_bytes(b"replaced")
+        check = weight_check()
+        assert check["status"] == "different" and check["recorded"] != check["current"]
+
+
+def test_reproduction_preview_reports_mismatched_pseudopotential(tmp_path, monkeypatch):
+    pseudo = tmp_path / "Si.upf"
+    pseudo.write_bytes(b"original")
+    monkeypatch.setenv("MATERIALS_QE_PW", executable)
+    monkeypatch.setenv("MATERIALS_QE_PSEUDO_DIR", str(tmp_path))
+    bundle = pack_reproduction("1" * 32, execution_context({
+        "backend": "espresso", "material": "Si", "calculation": "qe-scf",
+        "structure": {"pseudopotentials_sha256": {pseudo.name: sha256(pseudo.read_bytes()).hexdigest()}},
+    }))
+    pseudo.write_bytes(b"replaced")
+    with TestClient(create_app(tmp_path, start_worker=False)) as client:
+        reply = client.post("/api/reproductions/preview", content=bundle)
+        assert reply.status_code == 200, reply.text
+        checks = {item["field"]: item for item in reply.json()["environment_checks"]}
+        assert checks["赝势 Si.upf"]["status"] == "different"
 
 
 def test_custom_structure_relaxes_and_survives_restart(tmp_path):

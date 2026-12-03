@@ -1,0 +1,67 @@
+[
+  {
+    "percent": -6,
+    "low_energy_ev": 5.345065166605863,
+    "high_energy_ev": -149.0084833688423
+  },
+  {
+    "percent": -5,
+    "low_energy_ev": 3.5638321578004444,
+    "high_energy_ev": -151.73899805933382
+  },
+  {
+    "percent": -4,
+    "low_energy_ev": 2.239669826253067,
+    "high_energy_ev": -153.77539206714542
+  },
+  {
+    "percent": -3,
+    "low_energy_ev": 1.30614430152451,
+    "high_energy_ev": -155.2188814131261
+  },
+  {
+    "percent": -2,
+    "low_energy_ev": 0.7392525832930517,
+    "high_energy_ev": -156.1499679933896
+  },
+  {
+    "percent": -1,
+    "low_energy_ev": 0.5191859948313358,
+    "high_energy_ev": -156.63484213076228
+  },
+  {
+    "percent": 0,
+    "low_energy_ev": 0.618826513929772,
+    "high_energy_ev": -156.7299038541775
+  },
+  {
+    "percent": 1,
+    "low_energy_ev": 1.0094449682966005,
+    "high_energy_ev": -156.48439645077502
+  },
+  {
+    "percent": 2,
+    "low_energy_ev": 1.663509984887476,
+    "high_energy_ev": -155.94179025401988
+  },
+  {
+    "percent": 3,
+    "low_energy_ev": 2.5555785084057234,
+    "high_energy_ev": -155.14039512153798
+  },
+  {
+    "percent": 4,
+    "low_energy_ev": 3.662954329010674,
+    "high_energy_ev": -154.1136087269703
+  },
+  {
+    "percent": 5,
+    "low_energy_ev": 4.966461853728202,
+    "high_energy_ev": -152.89011052459418
+  },
+  {
+    "percent": 6,
+    "low_energy_ev": 6.448316760942247,
+    "high_energy_ev": -151.49418798335515
+  }
+]

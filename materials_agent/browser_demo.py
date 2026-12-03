@@ -340,6 +340,7 @@ def run_browser(base, output: Path, channel: str | None):
             page.locator("#analysis-task").fill(expanded_id)
             page.locator("#analysis-compare button").click()
             expect(page.locator("#analysis-unit")).to_have_value("eV/atom")
+            expect(page.locator("#plot-title")).to_contain_text("Å³/atom")
             expect(page.locator("#analysis-compatibility")).to_contain_text("原子数不同")
             expect(page.locator("#analysis-compatibility")).to_contain_text("绝对能量可能使用不同的零点")
             page.goto(base + "/agent")

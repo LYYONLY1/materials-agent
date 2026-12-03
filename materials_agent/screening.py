@@ -97,12 +97,29 @@ def run_screen(client, xyz, report, checkpoint):
         if saved["inputs"] != identity:
             raise ValueError("This screening directory belongs to a different source, server, or screening configuration")
         report = saved
+        if report["status"] == "completed":
+            return report
+        if "potential_identities" not in report and (
+            report["reviews"] or any(row.get("prescreen") for row in report["candidates"])
+        ):
+            raise ValueError("历史批次未记录势函数版本。可导出已有结果，请使用新批次目录重新筛选。")
     else:
-        method = report["review_method"]
-        latest = client.request("GET", "/api/capabilities").json()["calculation_backends"]["ase"]["potential_details"][method]
-        if not latest["available"]:
-            raise ValueError(latest["reason"])
         report.update(batch_id=uuid4().hex, inputs=identity)
+
+    active_identities = {
+        method: client.request("GET", f"/api/potentials/{method}/identity").json()
+        for method in dict.fromkeys(("emt", report["review_method"]))
+    }
+    identities = report.setdefault("potential_identities", active_identities)
+    for method, current in active_identities.items():
+        previous = identities[method]
+        if previous["signature"] != current["signature"]:
+            details = [
+                f"{key}: {previous['settings'].get(key)} → {current['settings'].get(key)}"
+                for key in ("model_sha256", "package_version")
+                if previous["settings"].get(key) != current["settings"].get(key)
+            ]
+            raise ValueError(f"筛选已暂停，{method} 势函数版本已变化" + (" · " + " · ".join(details) if details else ""))
 
     def save():
         if checkpoint is not None:
@@ -121,6 +138,7 @@ def run_screen(client, xyz, report, checkpoint):
                     "xyz": xyz, "format": "extxyz", "calculation": "energy", "potential": method,
                     "transformations": [{"kind": "strain", "percent": [row["percent"]] * 3}],
                     "approved": True, "reuse_cached": True,
+                    "expected_potential_signature": identities[method]["signature"],
                 }, headers={"Idempotency-Key": task_key}).json()
                 entry.update(task)
                 save()
@@ -290,10 +308,15 @@ def benchmark_selection(rows: list[dict], budget: int, trials: int = 100, *, ato
         if best.isdisjoint(selected):
             missed.append({"seed": seed, "selected": selected})
     active_gap, random_gap = min(checked.values()) - minimum, mean(random_gaps)
+    emt_selected = sorted(rows, key=lambda row: (row["low_energy_ev"], row["percent"]))[:budget]
+    emt_order = [row["percent"] for row in emt_selected]
+    emt_gap = min(energies[percent] for percent in emt_order) - minimum
     report = {"budget": budget, "best_candidates": sorted(best), "active_selected": list(checked),
               "active_hit": not best.isdisjoint(checked), "random_hit_rate": (trials - len(missed)) / trials,
-              "active_gap_ev": active_gap, "random_mean_gap_ev": random_gap, "random_misses": missed}
+              "active_gap_ev": active_gap, "random_mean_gap_ev": random_gap, "random_misses": missed,
+              "emt_selected": emt_order, "emt_hit": not best.isdisjoint(emt_order), "emt_gap_ev": emt_gap}
     if atom_count is not None:
         report.update(atom_count=atom_count, active_gap_mev_per_atom=1000 * active_gap / atom_count,
-                      random_mean_gap_mev_per_atom=1000 * random_gap / atom_count)
+                      random_mean_gap_mev_per_atom=1000 * random_gap / atom_count,
+                      emt_gap_mev_per_atom=1000 * emt_gap / atom_count)
     return report

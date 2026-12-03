@@ -54,10 +54,10 @@ from .relative_energy import RelativeEnergyRequest, relative_energy
 from .route_replay import RouteFeedback, fingerprint, route_record, router_fingerprint
 from .semantic_search import SearchMode
 from .reports import report_bibtex, report_csv, report_html, report_markdown
-from .reproduction import MAX_BUNDLE_BYTES, pack_reproduction, read_reproduction
+from .reproduction import MAX_BUNDLE_BYTES, pack_reproduction, read_reproduction, reproduction_environment
 from .remote_ase import Executor, RemoteConfig, Resources
 from .properties import fit_diffusion
-from .potentials import Potential, PotentialConfigurationError, potential_capabilities, potential_settings
+from .potentials import Potential, PotentialConfigurationError, potential_capabilities, potential_settings, potential_signature
 from .espresso import EspressoInput, espresso_deck, espresso_runtime, parse_espresso_output, pseudopotential_hashes
 from .transforms import Transformation, transformed
 from .worker import run_worker
@@ -83,6 +83,7 @@ class StructureExperimentRequest(ExperimentRequest):
     reuse_cached: StrictBool = False
     executor: Executor = "local"
     resources: Resources | None = None
+    expected_potential_signature: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")] | None = None
 
 
 class EspressoOutput(BaseModel):
@@ -758,7 +759,10 @@ def create_app(data_dir: Path, *, start_worker: bool = True,
                 raise HTTPException(413, "复现包超过允许的大小")
             body.extend(part)
         try:
-            return await asyncio.to_thread(read_reproduction, bytes(body))
+            def preview():
+                return reproduction_environment(read_reproduction(bytes(body)))
+
+            return await asyncio.to_thread(preview)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
 
@@ -885,6 +889,14 @@ def create_app(data_dir: Path, *, start_worker: bool = True,
             return parse_espresso_output(request.output)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
+
+    @app.get("/api/potentials/{potential}/identity")
+    def read_potential_identity(potential: Potential):
+        try:
+            settings = potential_settings(potential, ["Cu"], "energy")
+            return {"signature": potential_signature(settings), "settings": settings}
+        except (OSError, ValueError) as error:
+            raise HTTPException(503, str(error)) from error
 
     @app.get("/api/experiments", response_model=ExperimentList)
     def experiments(limit: ExperimentLimit = 20):
@@ -1025,6 +1037,8 @@ def prepare_experiment(request: StructureExperimentRequest) -> tuple[str, dict]:
         structure.update(derivation=derivation, derived_xyz=derived_xyz)
     try:
         potential = potential_settings(request.potential, atoms.get_chemical_symbols(), request.calculation)
+        if request.expected_potential_signature and potential_signature(potential) != request.expected_potential_signature:
+            raise HTTPException(409, "批次锁定的势函数版本与当前服务不一致")
         if request.potential != "emt":
             structure["potential"] = potential
         if request.calculation == "eos" or (request.optimization and request.optimization.relax_cell):
