@@ -1,0 +1,11 @@
+task_id,dataset,point,field,value,unit
+e4e404c8b9e04ff49f1e2fc6c41ae231,summary,0,atom_count,4,
+e4e404c8b9e04ff49f1e2fc6c41ae231,summary,0,cell_angstrom,3.61,Å
+e4e404c8b9e04ff49f1e2fc6c41ae231,summary,0,energy_ev,-0.02271800468098739,eV
+e4e404c8b9e04ff49f1e2fc6c41ae231,summary,0,energy_ev_per_atom,-0.005679501170246848,eV/atom
+e4e404c8b9e04ff49f1e2fc6c41ae231,summary,0,initial_energy_ev,-0.02271800468098739,eV
+e4e404c8b9e04ff49f1e2fc6c41ae231,summary,0,max_force_ev_per_angstrom,0.010690451956031606,eV/Å
+e4e404c8b9e04ff49f1e2fc6c41ae231,summary,0,steps,0,
+e4e404c8b9e04ff49f1e2fc6c41ae231,trajectory,0,energy_ev,-0.02271800468098739,eV
+e4e404c8b9e04ff49f1e2fc6c41ae231,trajectory,0,max_force_ev_per_angstrom,0.010690451956031606,eV/Å
+e4e404c8b9e04ff49f1e2fc6c41ae231,trajectory,0,step,0,

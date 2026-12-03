@@ -552,6 +552,8 @@ function renderAnalysisSources() {
 function drawAnalysisPlot() {
   const unit = $("analysis-unit").value, quantity = analysisQuantity();
   const force = quantity === "force", scan = Boolean(result.eos);
+  const perAtomVolume = scan && unit.endsWith("/atom");
+  const volumeUnit = perAtomVolume ? "Å³/atom" : "Å³";
   const sources = analysisSources();
   const notes = [];
   if (new Set(sources.map(task => task.result.atom_count)).size > 1) {
@@ -578,14 +580,15 @@ function drawAnalysisPlot() {
       id: task.id, color: index ? analysisColors[index - 1] : undefined,
       threshold: matchThreshold ? analysisValue(task.result.force_threshold_ev_per_angstrom, task, unit) : null,
       samples: points.map((point, frame) => [
-        scan ? point.volume_angstrom3 : point.step, analysisValue(point[field], task, unit), scan ? null : frame,
+        scan ? point.volume_angstrom3 / (perAtomVolume ? task.result.atom_count : 1) : point.step,
+        analysisValue(point[field], task, unit), scan ? null : frame,
       ]),
     };
   });
   const [current, ...others] = lines;
-  const title = scan ? "能量–体积扫描" : generalized ? "优化曲线 · 最大广义力"
+  const title = scan ? "能量–体积扫描 · 体积 " + volumeUnit : generalized ? "优化曲线 · 最大广义力"
     : force ? "优化曲线 · 最大原子受力" : "优化曲线 · 势能";
-  drawXYPlot(current.samples, title + "（" + unit + "）", scan ? "Å³" : "步", true, {
+  drawXYPlot(current.samples, title + "（" + unit + "）", scan ? volumeUnit : "步", true, {
     id: current.id, others, threshold: current.threshold, fromZero: force,
     frame: Number($("frame").value), pick: scan ? undefined : ({id, frame}) => {
       if (id === taskId) selectFrame(frame);
@@ -1082,6 +1085,18 @@ $("reproduction-file").onchange = async event => {
     input.value = JSON.stringify(reading.input, null, 2);
     input.hidden = false;
     status.textContent = "摘要通过校验 · " + reading.model.id + " · " + reading.environment.numeric_precision;
+    const differences = (reading.environment_checks ?? []).filter(check => check.status !== "match");
+    if (!differences.length) status.append(" · 已检查的本地环境项一致");
+    else {
+      const list = document.createElement("ul");
+      for (const check of differences) {
+        const row = document.createElement("li");
+        row.textContent = check.field + " · 原实验 " + (check.recorded ?? "未记录")
+          + " · 当前服务 " + (check.current ?? "不可用");
+        list.append(row);
+      }
+      status.append(list);
+    }
   } catch (error) {
     if (picker.files[0] === file) status.textContent = error.message;
   }

@@ -344,6 +344,19 @@ def test_material_search_filters_reported_copper_properties_by_method_and_temper
             "message": "铜在 650 K 的晶格常数是多少？", "profile": "verified",
         }).json()["result"]
         assert missing["abstained"] and missing["citations"] == [] and missing["evidence"] == []
+        for temperatures, expected in (
+            ("293 K 和 298.15 K", ("3.6147 Å", "3.61491 Å")),
+            ("293 K 和 650 K", ("3.6147 Å", "650 K · 未找到对应资料")),
+        ):
+            comparison = client.post("/api/runs", json={
+                "message": f"比较铜在 {temperatures} 的实验晶格常数", "profile": "verified",
+            }).json()["result"]
+            assert all(item in comparison["answer"] for item in expected)
+            assert comparison["cited_sentences"][0]["citations"]
+            if "650 K" not in temperatures:
+                assert {hit["material_fields"]["temperature_k"] for hit in comparison["evidence"]} == {293, 298.15}
+            else:
+                assert comparison["cited_sentences"][-1]["citations"] == []
         formation = client.get("/api/knowledge/search", params={
             "q": "formation energy", "formula": "Cu2O", "property": "formation_energy",
         }).json()["hits"][0]

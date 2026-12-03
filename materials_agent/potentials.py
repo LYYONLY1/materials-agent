@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -83,3 +84,9 @@ def calculator_for(settings: dict):
     from mace.calculators import MACECalculator
 
     return MACECalculator(model_paths=str(weights), device="cpu")
+
+
+def potential_signature(settings: dict) -> str:
+    identity = {key: value for key, value in settings.items() if key != "model"}
+    identity["ase_version"] = version("ase")
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()

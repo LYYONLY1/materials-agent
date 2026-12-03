@@ -13,6 +13,7 @@ from .catalog import search_reference
 from .evidence_quantities import compare_evidence
 from .harness import MAX_RETRIEVALS, Profile, excerpts, review, route
 from .intent import ELEMENT_ALIASES, EnergyUnit, batch_sample, control_intent, requested_energy_unit
+from .material_metadata import material_metadata
 from .planner import Calculation, Decision, Material, OfflinePlanner, Planner, PlannerFailure
 from .potentials import Potential, potential_settings
 from .retrieval import INDEX, KnowledgeIndex
@@ -24,11 +25,23 @@ Backend = Literal["mock", "ase"]
 ABSTENTION = "现有资料不足以回答这个问题。可以尝试查询硅、铝、铁或工作台的计算和重试规则。"
 
 
-def evidence_filters(message: str) -> dict:
-    temperatures = {
+def requested_temperatures(message: str) -> list[float]:
+    return sorted({
         float(value) for value in re.findall(r"(?<![\d.\-])(\d+(?:\.\d+)?)\s*(?:K(?![a-zA-Z])|开尔文)", message)
-    }
-    return {"temperature_k": temperatures.pop()} if len(temperatures) == 1 else {}
+    })
+
+
+def evidence_filters(message: str) -> dict:
+    temperatures = requested_temperatures(message)
+    return {"temperature_k": temperatures[0]} if len(temperatures) == 1 else {}
+
+
+def mentioned_elements(message: str) -> list[str]:
+    material_text = message.replace("金属", "")
+    return [
+        symbol for symbol, name in {**EMT_ELEMENTS, "Si": "硅", "Fe": "铁"}.items()
+        if name in material_text or re.search(rf"\b(?:{symbol.casefold()}|{ELEMENT_ALIASES[symbol]})\b", message)
+    ]
 
 
 class Parameters(BaseModel):
@@ -143,11 +156,7 @@ def plan_request(state: WorkflowState, planner: Planner, store: TaskStore) -> di
             "trace": [{"step": "plan", "action": "no_action", "elapsed_ms": elapsed(started),
                        "metrics": {"mode": "rule"}}],
         }
-    material_text = message.replace("金属", "")
-    elements = [
-        symbol for symbol, name in {**EMT_ELEMENTS, "Si": "硅", "Fe": "铁"}.items()
-        if name in material_text or re.search(rf"\b(?:{symbol.casefold()}|{ELEMENT_ALIASES[symbol]})\b", message)
-    ]
+    elements = mentioned_elements(message)
     source_reference = sample or task_reference or re.search(
         r"刚才|上一次|上次|当前结构|初始结构|最终结构|优化后|用它|它的|\bit\b|last relaxation|current structure|initial structure|final structure", message,
     )
@@ -258,6 +267,22 @@ def build_workflow(
             ]
             query = f"{material} 元素 晶体结构 {calculation}"
         mode = "hybrid" if attempt == 1 else "bm25"
+        temperatures = requested_temperatures(query)
+        if state["decision"]["action"] == "lookup" and len(temperatures) == 2:
+            conditions = material_metadata(query)
+            filters = {key: conditions[key] for key in ("formula", "method", "property") if key in conditions}
+            elements = mentioned_elements(query.casefold())
+            if len(elements) == 1 and "formula" not in filters:
+                filters["element"] = elements[0]
+            evidence = [
+                hit for temperature in temperatures
+                for hit in knowledge.search(query, material, mode=mode, filters={**filters, "temperature_k": temperature})
+                if all((hit.get("material_fields") or {}).get(key) for key in ("value", "unit"))
+            ]
+            return {"evidence": evidence, "trace": [*state["trace"], {
+                "step": "retrieve", "strategy": "temperature_comparison", "attempt": attempt,
+                "elapsed_ms": elapsed(started), "evidence_ids": [hit["id"] for hit in evidence],
+            }]}
         filters = evidence_filters(query)
         evidence = knowledge.search(query, material, mode=mode, **({"filters": filters} if filters else {}))
         if attempt > 1:
@@ -287,6 +312,26 @@ def build_workflow(
         started = perf_counter()
         material = state["decision"]["material"]
         evidence = state.get("evidence")
+        if state["trace"][-1].get("strategy") == "temperature_comparison":
+            evidence = evidence or []
+            sentences = []
+            for temperature in requested_temperatures(state["message"]):
+                matches = [hit for hit in evidence if hit["material_fields"].get("temperature_k") == temperature]
+                if matches:
+                    for hit in matches:
+                        fields = hit["material_fields"]
+                        sentences.append({
+                            "text": f"{temperature:g} K · {fields.get('formula', '')} · {fields['value']} {fields['unit']} · {hit['title']}",
+                            "citations": [hit["id"]],
+                        })
+                else:
+                    sentences.append({"text": f"{temperature:g} K · 未找到对应资料。", "citations": []})
+            citations = [hit["id"] for hit in evidence]
+            return {"result": {
+                "kind": "reference", "answer": "\n".join(item["text"] for item in sentences),
+                "citations": citations, "cited_sentences": sentences, "evidence": evidence,
+                "abstained": not citations, "comparisons": compare_evidence(evidence),
+            }, "trace": [*state["trace"], {"step": "lookup", "citations": citations, "elapsed_ms": elapsed(started)}]}
         retrieval_ms = None
         if evidence is None:
             retrieval_started = perf_counter()
@@ -466,6 +511,8 @@ def build_workflow(
     def after_retrieve(state: WorkflowState) -> str:
         if state["decision"]["action"] != "lookup":
             return "approve"
+        if state["trace"][-1].get("strategy") == "temperature_comparison":
+            return "lookup"
         return "draft" if state.get("profile") == "verified" else "lookup"
 
     graph = StateGraph(WorkflowState)

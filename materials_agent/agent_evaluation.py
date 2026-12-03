@@ -92,13 +92,14 @@ class Dialogue:
             sleep(0.04)
         raise TimeoutError(f"Task {task_id} did not reach a terminal state")
 
-    def copper(self):
+    def copper(self, *, pin=True):
         created = self.request("POST", "/api/experiments?conversation_id=" + self.conversation, body={
             "xyz": COPPER, "cell": 3.61, "calculation": "relaxation", "approved": True,
         }, status=202, allow_task=True)
         source = self.wait(created["task_id"])
         assert source["result"]["converged"], "Copper setup failed to converge"
-        self.request("PUT", f"/api/conversations/{self.conversation}/source", body={"task_id": source["id"]})
+        if pin:
+            self.request("PUT", f"/api/conversations/{self.conversation}/source", body={"task_id": source["id"]})
         return source
 
 
@@ -133,11 +134,34 @@ def clarification(dialogue):
 
 
 def refusal(dialogue):
-    run = dialogue.start("提交铝的几何优化", "calculate", backend="ase")
-    assert run["missing"] == ["approved"]
-    outcome = dialogue.resume(run, approved=False)
-    assert outcome["result"]["kind"] == "declined"
-    dialogue.resume(run, status=409, approved=True)
+    for message in ("提交铝的几何优化", "帮我算一下铝的能量"):
+        run = dialogue.start(message, "calculate", backend="ase")
+        assert run["missing"] == ["approved"]
+        outcome = dialogue.resume(run, approved=False)
+        assert outcome["result"]["kind"] == "declined"
+        dialogue.resume(run, status=409, approved=True)
+
+
+def ambiguous_structure(dialogue):
+    first = dialogue.copper(pin=False)
+    second = dialogue.copper(pin=False)
+    for message in ("用当前结构算单点能量", "用它算每原子能量"):
+        run = dialogue.start(message, "continue_structure", backend="ase")
+        assert run["missing"] == ["source_task_id"]
+        assert {source["task_id"] for source in run["source_options"]} == {first["id"], second["id"]}
+
+
+def evidence_limits(dialogue):
+    for message in ("铜在 298.15 K 的晶格常数是多少？", "想知道 298.15 K 下铜的晶格常数"):
+        answer = dialogue.start(message, "lookup", profile="verified")["result"]
+        evidence, = answer["evidence"]
+        assert answer["citations"] == [evidence["id"]]
+        assert evidence["material_fields"]["temperature_k"] == 298.15
+        assert "3.61491 Å" in answer["answer"]
+        assert evidence["material_fields"]["value"] == "3.61491"
+    for message in ("铜在 650 K 的晶格常数是多少？", "想查一下 650 K 下铜的晶格常数"):
+        answer = dialogue.start(message, "lookup", profile="verified")["result"]
+        assert answer["abstained"] and answer["citations"] == [] and answer["evidence"] == []
 
 
 def continuation(dialogue):
@@ -222,6 +246,8 @@ SCENARIOS = (
     (conversational_intent, "口语咨询、否定和待审批请求均不创建任务", 0),
     (clarification, "缺参数先澄清，再审批并创建一项任务", 1),
     (refusal, "拒绝后无任务，旧审批无效", 0),
+    (ambiguous_structure, "有多个结构时先询问来源，澄清前无任务", 2),
+    (evidence_limits, "引用支持指定条件和数值，缺少证据时明确弃答", 0),
     (continuation, "铜优化和复算可追溯，能量一致", 2),
     (revision, "只批准新版本，使用指定势函数", 2),
     (reconnect, "断线续读同一任务，事件不重不漏", 1),
@@ -231,6 +257,14 @@ SCENARIOS = (
 
 
 def evaluate_agent(data_dir: Path, route_cases: Sequence[dict] = ()) -> dict:
+    corpus = data_dir / "knowledge"
+    corpus.mkdir(parents=True, exist_ok=True)
+    (corpus / "agent-eval-copper.csv").write_text(
+        "title,formula,property,method,unit,temperature_k,description,url\n"
+        "Pure copper,Cu,lattice_constant,experiment,Å,298.15,3.61491 Å,"
+        "https://doi.org/10.1107/S0567739469001549\n",
+        encoding="utf-8",
+    )
     app = create_app(data_dir, planner=OfflinePlanner())
     cases = []
     with loopback_server(app) as base, httpx.Client(base_url=base, trust_env=False, timeout=10) as client:

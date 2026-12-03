@@ -82,6 +82,51 @@ def cache_key(context: dict[str, bytes]) -> str:
     return digest(json_bytes({name: digest(context[name]) for name in (INPUT, ENVIRONMENT, MODEL)}))
 
 
+def reproduction_environment(reading: dict) -> dict:
+    from .espresso import espresso_runtime, pseudopotential_hashes
+    from .potentials import potential_settings
+
+    inputs, recorded, model = (reading[name] for name in ("input", "environment", "model"))
+    current = json.loads(execution_context({
+        "backend": inputs["backend"], "structure": {"potential": {"id": model["id"]}},
+    })[ENVIRONMENT])
+    checks = []
+
+    def compare(field, original, local):
+        status = "unavailable" if local is None else "match" if original == local else "different"
+        checks.append({"field": field, "recorded": original, "current": local, "status": status})
+
+    for name in ("python", "platform", "lock_sha256"):
+        compare(name, recorded.get(name), current[name])
+    packages = recorded.get("packages")
+    if isinstance(packages, dict):
+        for name, release in packages.items():
+            if release is not None:
+                compare(f"packages.{name}", release, current["packages"].get(name))
+    if model["id"] == "mace":
+        try:
+            settings = potential_settings("mace", (), "energy")
+        except (OSError, ValueError):
+            settings = {}
+        compare("MACE 权重 SHA-256", model.get("model_sha256"), settings.get("model_sha256"))
+    if inputs["backend"] == "espresso":
+        hashes = model.get("pseudopotentials_sha256")
+        if isinstance(hashes, dict):
+            try:
+                _, directory = espresso_runtime()
+            except OSError:
+                directory = None
+            for name, checksum in list(hashes.items())[:32]:
+                local = None
+                if directory and re.fullmatch(r"[A-Z0-9][A-Z0-9_.+\-]{0,120}\.upf", name, re.IGNORECASE):
+                    try:
+                        local = pseudopotential_hashes(directory, [name])[name]
+                    except (OSError, ValueError):
+                        pass
+                compare(f"赝势 {name}", checksum, local)
+    return {**reading, "environment_checks": checks}
+
+
 def result_artifacts(context, result, stderr, error=None) -> dict[str, bytes]:
     values = dict(context)
     values["execution.json"] = json_bytes({"error": error})
