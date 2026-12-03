@@ -13,16 +13,21 @@ from .planner import OfflinePlanner
 
 
 def run_browser(base, output: Path, channel: str | None):
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=channel, args=["--enable-unsafe-swiftshader"])
+        page = browser.new_page(accept_downloads=True)
+        errors = []
+        external = []
+        failed_requests = []
         try:
-            page = browser.new_page(accept_downloads=True)
             page.set_default_timeout(15_000)
-            errors = []
-            external = []
+            page.set_default_navigation_timeout(30_000)
             page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("requestfailed", lambda request: failed_requests.append({
+                "method": request.method, "url": request.url, "failure": request.failure,
+            }))
 
             def offline(route):
                 if route.request.url.startswith(base + "/"):
@@ -64,7 +69,7 @@ def run_browser(base, output: Path, channel: str | None):
                 expect(page.locator("#structure-format")).to_have_value(format)
                 expect(page.locator("#structure-info")).to_contain_text("Cu4")
 
-            page.goto(base + "/")
+            page.goto(base + "/", wait_until="domcontentloaded")
             expect(page.locator("#structure-info")).to_contain_text("Cu4")
             import_structure({
                 "name": "copper.xyz", "mimeType": "text/plain", "buffer": COPPER.encode(),
@@ -372,6 +377,21 @@ def run_browser(base, output: Path, channel: str | None):
                         "final_residual_ev_per_angstrom": final_force,
                         "threshold_ev_per_angstrom": observation["threshold_ev_per_angstrom"],
                     }}
+        except Exception:
+            diagnostics = {
+                "page_url": page.url,
+                "failed_requests": failed_requests,
+                "page_errors": errors,
+                "external_requests": external,
+            }
+            try:
+                page.screenshot(path=output / "failure.png", timeout=3_000)
+            except PlaywrightError as error:
+                diagnostics["screenshot_error"] = str(error)
+            (output / "failure.json").write_text(
+                json.dumps(diagnostics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+            )
+            raise
         finally:
             browser.close()
 

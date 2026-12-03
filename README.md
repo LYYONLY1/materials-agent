@@ -1,10 +1,8 @@
 # 材料计算 Agent
 
-一个本地材料计算工作台。可以查材料资料，也可以导入 XYZ 做单点能量计算或结构优化。计算完成后，可以对照初始和最终结构，下载结构文件与逐步计算记录。
+一个本地材料计算工作台。以铜为例，可以用自然语言发起研究请求，审阅并批准计划，再对铜结构做几何优化、用最终结构复算单点能量，最后下载带资料引用和来源实验的报告。
 
 [铜结构计算示例](docs/copper-workflow.md) · [铜实验报告 CSV 样例](docs/copper-report-example.csv) · [其他项目](docs/projects.md) · [开源依赖与代码参考](docs/open-source-references.md)
-
-![结构实验室中的镍结构优化](docs/media/structure_lab.png)
 
 ## 运行
 
@@ -16,6 +14,8 @@ uv run --locked uvicorn materials_agent.api:app --host 127.0.0.1 --port 8000
 ```
 
 打开 [结构实验室](http://127.0.0.1:8000/) 可以直接用铜、铝或镍样例，也可以导入自己的 XYZ。[研究 Agent](http://127.0.0.1:8000/agent) 可以先查资料，再由用户确认是否提交计算。本地试用无需模型密钥。
+
+![结构实验室中完成的 Cu4 几何优化和三维结构](docs/media/copper-relaxation.png)
 
 要复算，下载所需结构，在「导入结构」中选取该 `.extxyz` 文件，再提交单点能量计算。普通 XYZ 使用表单中的立方边长。extxyz 保留 `Lattice` 和逐轴 `pbc`，输入中的附加属性不会作为计算结果使用。也可导入单结构 CIF 或带显式元素名的 POSCAR。CIF 默认要求全占位，用户可选择用最高占位元素填满存在部分或混合占位的位点。预览会标出近似处理。普通 XYZ 的 API 还接受 `lattice`（三个笛卡尔晶格矢量）和 `pbc`（三个布尔值）。
 
