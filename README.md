@@ -2,7 +2,7 @@
 
 一个本地材料计算工作台。可以查材料资料，也可以导入 XYZ 做单点能量计算或结构优化。计算完成后，可以对照初始和最终结构，下载结构文件与逐步计算记录。
 
-[五分钟面试演示](docs/interview-demo.md) · [铜实验报告 CSV 样例](docs/copper-report-example.csv) · [其他项目](docs/projects.md) · [开源依赖与代码参考](docs/open-source-references.md)
+[铜结构计算示例](docs/copper-workflow.md) · [铜实验报告 CSV 样例](docs/copper-report-example.csv) · [其他项目](docs/projects.md) · [开源依赖与代码参考](docs/open-source-references.md)
 
 ![结构实验室中的镍结构优化](docs/media/structure_lab.png)
 
@@ -82,7 +82,7 @@ CSV 每个候选一行，包含应变、结构摘要、初筛和复核能量、�
 
 单空位铜基准从 2×2×2 FCC 超胞移除一个原子，在 −6% 到 +6% 应变下生成 13 个 31 原子候选，以全量 MACE 复算作参考。四项预算下，自适应策略和 EMT 最低能量基线都命中 0% 应变的最低点。200 次固定种子随机选样的命中率为 30%，平均能量差为 9.92 meV/atom。可以用 `uv run --locked python -m materials_agent.cli screen-benchmark evals/screening-copper-vacancy.json --atom-count 31 --review-budget 4 --trials 200` 重放选样。[候选能量](evals/screening-copper-vacancy.json)
 
-32 原子 Cu–Ni 算例同样扫描 13 个应变点。复核预算为 2 时，EMT 最低能量策略命中全量 MACE 的最低点，自适应策略的能量差为 2.97 meV/atom，随机选样在 200 次试验中命中 15.5%。预算增至 3 或 4 时，两种策略都命中。这给出了一个可以解释的取舍：预算只有两次时，把一次复核用于覆盖另一个应变方向可能错过最低点。[算例数据和复现步骤](docs/interview-demo.md#cu-ni-筛选对照)
+32 原子 Cu–Ni 算例同样扫描 13 个应变点。复核预算为 2 时，EMT 最低能量策略命中全量 MACE 的最低点，自适应策略的能量差为 2.97 meV/atom，随机选样在 200 次试验中命中 15.5%。预算增至 3 或 4 时，两种策略都命中。预算只有两次时，把一次复核用于覆盖另一个应变方向可能错过最低点。[算例数据和复现步骤](docs/copper-workflow.md#cu-ni-筛选对照)
 
 在终态任务上展开「下载实验报告」可导出 HTML、Markdown、数值 CSV 和参考资料 BibTeX。报告包含实际方法、参数、结果和适用范围。数值用任务、数据集、测点和字段定位，HTML 能量曲线标出对应 CSV 字段。通过研究 Agent 检索后提交的任务还会带上审批时保存的资料来源。
 
