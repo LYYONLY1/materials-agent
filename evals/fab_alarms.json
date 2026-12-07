@@ -1,0 +1,25 @@
+{
+  "devices": {
+    "DEMO-01": {"model": "SIM-A", "alarms": ["ALM-017"]},
+    "DEMO-02": {"model": "SIM-B", "alarms": ["ALM-017"]}
+  },
+  "shifts": {
+    "NIGHT": {"start": "2026-01-14T20:00:00+08:00", "end": "2026-01-15T08:00:00+08:00"},
+    "DAY": {"start": "2026-01-15T08:00:00+08:00", "end": "2026-01-15T20:00:00+08:00"}
+  },
+  "events": [
+    {"id": "EV-03", "device": "DEMO-01", "alarm": "ALM-017", "time": "2026-01-15T08:35:00+08:00"},
+    {"id": "EV-04", "device": "DEMO-02", "alarm": "ALM-017", "time": "2026-01-15T09:10:00+08:00"},
+    {"id": "EV-01", "device": "DEMO-01", "alarm": "ALM-017", "time": "2026-01-15T07:45:00+08:00"},
+    {"id": "EV-02", "device": "DEMO-01", "alarm": "ALM-017", "time": "2026-01-15T08:00:00+08:00"},
+    {"id": "EV-05", "device": "DEMO-01", "alarm": "ALM-017", "time": "2026-01-15T20:00:00+08:00"}
+  ],
+  "procedures": [
+    {"id": "SOP-A-V1", "alarm": "ALM-017", "model": "SIM-A", "title": "SIM-A ALM-017 模拟规程", "version": "1", "effective_from": "2026-01-01T00:00:00+08:00", "effective_to": "2026-01-15T08:00:00+08:00", "text": "在交接班登记时使用台账 A。"},
+    {"id": "SOP-A-V2", "alarm": "ALM-017", "model": "SIM-A", "title": "SIM-A ALM-017 模拟规程", "version": "2", "effective_from": "2026-01-15T08:00:00+08:00", "text": "在交接班登记时使用台账 B，并由值班负责人确认。"},
+    {"id": "SOP-B-V1", "alarm": "ALM-017", "model": "SIM-B", "title": "SIM-B ALM-017 模拟规程", "version": "1", "effective_from": "2026-01-01T00:00:00+08:00", "text": "在交接班登记时使用 SIM-B 专用台账，并核对设备编号。"}
+  ],
+  "work_orders": [
+    {"id": "WO-101", "device": "DEMO-01", "alarm": "ALM-017", "shift": "NIGHT", "title": "ALM-017 交接班工单", "text": "上一班按 SOP-A-V1 将 07:45 的告警登记到台账 A。"}
+  ]
+}

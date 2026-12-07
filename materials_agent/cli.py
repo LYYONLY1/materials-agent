@@ -34,6 +34,11 @@ def parser():
     resume = actions.add_parser("resume")
     resume.add_argument("id")
     resume.add_argument("fields", type=json.loads, help='JSON object, such as {"approved":true}')
+    fab = actions.add_parser("fab-alarm", help="Query simulated Fab alarm records offline")
+    fab.add_argument("dataset", type=Path)
+    fab.add_argument("alarm")
+    fab.add_argument("--shift", required=True)
+    fab.add_argument("--device", help="Exact equipment ID; required when an alarm matches multiple devices")
     screen = actions.add_parser("screen", help="Screen isotropic strain candidates from a completed experiment")
     screen.add_argument("id")
     screen.add_argument("--strains", required=True, nargs="+", type=float)
@@ -68,6 +73,11 @@ def parser():
 
 
 def execute(args, client: MaterialsClient | None):
+    if args.action == "fab-alarm":
+        from .fab_alarms import query_alarm
+
+        dataset = json.loads(args.dataset.read_text(encoding="utf-8-sig"))
+        return query_alarm(dataset, args.alarm, args.shift, args.device)
     if args.action == "screen-report":
         from .screening import screening_report
 
@@ -112,7 +122,7 @@ def execute(args, client: MaterialsClient | None):
 
 def main():
     args = parser().parse_args()
-    with (nullcontext() if args.action == "screen-report" else MaterialsClient(args.url)) as client:
+    with (nullcontext() if args.action in {"screen-report", "fab-alarm"} else MaterialsClient(args.url)) as client:
         try:
             output = execute(args, client)
         except (httpx.HTTPError, OSError, ValueError, RuntimeError) as error:

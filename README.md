@@ -4,6 +4,8 @@
 
 [铜结构计算示例](docs/copper-workflow.md) · [铜实验报告 CSV 样例](docs/copper-report-example.csv) · [其他项目](docs/projects.md) · [开源依赖与代码参考](docs/open-source-references.md)
 
+另有一个[模拟 Fab 设备告警与交接班示例](docs/fab-alarms.md)，展示如何把结构化事件查询和带来源的规程检索结合起来。
+
 ## 运行
 
 需要 Python 3.11 或更新版本，以及 [uv](https://docs.astral.sh/uv/)。
